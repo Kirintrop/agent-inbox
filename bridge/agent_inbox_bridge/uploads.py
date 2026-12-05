@@ -1,0 +1,72 @@
+import os
+import re
+import secrets
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, Optional
+from urllib.parse import unquote
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
+
+
+def get_upload_dir() -> Path:
+    env_dir = os.environ.get("AGENT_INBOX_UPLOAD_DIR")
+    if env_dir:
+        return Path(env_dir).expanduser()
+    return Path.home() / ".local" / "share" / "agent-inbox" / "uploads"
+
+
+def sanitize_filename(raw_name: Optional[str]) -> str:
+    decoded = unquote(raw_name or "").strip()
+    base = os.path.basename(decoded.replace("\\", "/"))
+    cleaned = re.sub(r"[\x00-\x1f\x7f<>:\"/\\|?*]+", "_", base).strip(" .")
+    if not cleaned:
+        return "upload.bin"
+    if len(cleaned) > 120:
+        stem, ext = os.path.splitext(cleaned)
+        cleaned = f"{stem[:100]}{ext[:20]}"
+    return cleaned
+
+
+def save_uploaded_bytes(
+    data: bytes,
+    filename: Optional[str] = None,
+    mime_type: Optional[str] = None,
+    upload_dir: Optional[Path] = None,
+) -> Dict[str, object]:
+    if not data:
+        raise ValueError("Empty file")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise OverflowError(f"File exceeds {MAX_UPLOAD_BYTES // (1024 * 1024)}MB limit")
+
+    target_dir = upload_dir if upload_dir is not None else get_upload_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    safe_name = sanitize_filename(filename)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    token = secrets.token_hex(3)
+    dest = target_dir / f"{stamp}_{token}_{safe_name}"
+    dest.write_bytes(data)
+
+    clean_mime = (mime_type or "application/octet-stream").split(";", 1)[0].strip() or "application/octet-stream"
+    return {
+        "path": str(dest),
+        "filename": safe_name,
+        "mime_type": clean_mime,
+        "size": len(data),
+    }
+
+
+def resolve_uploaded_file(
+    filename: str,
+    upload_dir: Optional[Path] = None,
+) -> Path:
+    if not filename or "/" in filename or "\\" in filename or ".." in filename:
+        raise ValueError("Invalid filename")
+    if os.path.basename(filename) != filename:
+        raise ValueError("Invalid filename")
+    target_dir = (upload_dir if upload_dir is not None else get_upload_dir()).resolve()
+    candidate = (target_dir / filename).resolve()
+    if candidate.parent != target_dir or not candidate.is_file():
+        raise FileNotFoundError("File not found")
+    return candidate
