@@ -62,7 +62,7 @@ flowchart TD
 
 ### Phase 3: Google Play 内部テスト（Internal Testing）
 - [ ] Google Play Console デベロッパーアカウント登録（初回 $25・本人確認）
-- [ ] プライバシーポリシー公開（GitHub Pages 等で無料公開 URL を用意）
+- [x] プライバシーポリシー公開（GitHub Pages: `https://kirintrop.github.io/agent-inbox/privacy-policy.html`、HTTP 200 確認済み・`docs/PLAY_STORE_SUBMISSION.md` 作成済み）
 - [ ] ストア最小アセット準備（アイコン 512x512、フィーチャーグラフィック 1024x500、スマホ＆タブレットスクリーンショット）
 - [ ] データセーフティ・コンテンツレーティング・アプリアクセス権（デモモード手順）の申告
 - [ ] 内部テストトラックへ `.aab` アップロード → 自分端末へ Play ストア経由インストール＆更新検証
