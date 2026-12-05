@@ -90,7 +90,7 @@ For review purposes, an offline Demo Mode is built directly into the app:
 
 ## 6. ストアアセット準備チェックリスト
 
-- [ ] アプリアイコン: 512 x 512 px（32-bit PNG）
-- [ ] フィーチャーグラフィック: 1024 x 500 px（PNG / JPEG）
+- [x] アプリアイコン: 512 x 512 px（32-bit PNG）→ `docs/store-assets/icon_512.png`
+- [x] フィーチャーグラフィック: 1024 x 500 px（PNG）→ `docs/store-assets/feature_graphic_1024x500.png`
 - [ ] スマホスクリーンショット: 最低2枚（デモモード画面で撮影可能: ペアリング画面、受信トレイ一覧、会話詳細、設定）
 - [ ] リリースビルド `.aab`: `bash android/build_aab.sh` で生成した `android/app/build/outputs/bundle/playRelease/app-play-release.aab`

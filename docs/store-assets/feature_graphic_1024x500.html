@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1024px;
+    height: 500px;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    background: linear-gradient(135deg, #0F172A 0%, #2E1065 55%, #1E3A8A 100%);
+    color: #F8FAFC;
+  }
+  .canvas {
+    position: relative;
+    width: 1024px;
+    height: 500px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 48px 56px;
+    overflow: hidden;
+  }
+  .glow-left {
+    position: absolute;
+    width: 520px;
+    height: 520px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(56,189,248,0.22) 0%, rgba(56,189,248,0) 70%);
+    top: -120px;
+    left: -80px;
+    pointer-events: none;
+  }
+  .glow-right {
+    position: absolute;
+    width: 560px;
+    height: 560px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(192,132,252,0.24) 0%, rgba(192,132,252,0) 70%);
+    bottom: -180px;
+    right: -60px;
+    pointer-events: none;
+  }
+  .left {
+    position: relative;
+    z-index: 2;
+    width: 500px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .icon-badge {
+    width: 76px;
+    height: 76px;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.16);
+    flex-shrink: 0;
+  }
+  .title {
+    font-size: 50px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    background: linear-gradient(90deg, #FFFFFF 0%, #E0F2FE 60%, #DDD6FE 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle {
+    font-size: 21px;
+    line-height: 1.45;
+    color: #CBD5E1;
+    font-weight: 400;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .chip {
+    padding: 8px 15px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #E2E8F0;
+    letter-spacing: 0.01em;
+  }
+  .chip.accent {
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #7DD3FC;
+  }
+  .right {
+    position: relative;
+    z-index: 2;
+    width: 390px;
+  }
+  .phone-card {
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 26px;
+    padding: 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .phone-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .phone-header-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #F8FAFC;
+  }
+  .pill-live {
+    font-size: 11px;
+    font-weight: 700;
+    color: #34D399;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+  .thread {
+    background: rgba(30, 41, 59, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 16px;
+    padding: 13px 14px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .thread.active {
+    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(30, 58, 138, 0.35);
+  }
+  .avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .avatar.agy { background: linear-gradient(135deg, #38BDF8, #6366F1); color: #0F172A; }
+  .avatar.hermes { background: linear-gradient(135deg, #C084FC, #EC4899); color: #0F172A; }
+  .t-body { flex: 1; min-width: 0; }
+  .t-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .t-title { font-size: 14px; font-weight: 700; color: #F8FAFC; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t-dot { width: 8px; height: 8px; border-radius: 50%; background: #38BDF8; flex-shrink: 0; }
+  .t-snip { font-size: 12px; color: #94A3B8; line-height: 1.35; }
+</style>
+</head>
+<body>
+  <div class="canvas">
+    <div class="glow-left"></div>
+    <div class="glow-right"></div>
+
+    <div class="left">
+      <div class="brand-row">
+        <div class="icon-badge">
+          <svg xmlns="http://www.w3.org/2000/svg" width="76" height="76" viewBox="0 0 108 108">
+            <defs>
+              <linearGradient id="bgG" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#0F172A"/>
+                <stop offset="55%" stop-color="#2E1065"/>
+                <stop offset="100%" stop-color="#1E3A8A"/>
+              </linearGradient>
+              <linearGradient id="spG" x1="36" y1="23" x2="72" y2="59" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#67E8F9"/>
+                <stop offset="50%" stop-color="#38BDF8"/>
+                <stop offset="100%" stop-color="#C084FC"/>
+              </linearGradient>
+            </defs>
+            <rect width="108" height="108" fill="url(#bgG)"/>
+            <g transform="translate(54 54) scale(1.12) translate(-54 -54)">
+              <path fill="#F8FAFC" d="M30,54 L41,54 C42.5,54 43.8,55 44.3,56.4 L45.5,59.5 C46.3,61.6 48.3,63 50.6,63 L57.4,63 C59.7,63 61.7,61.6 62.5,59.5 L63.7,56.4 C64.2,55 65.5,54 67,54 L78,54 C80.2,54 82,55.8 82,58 L82,73 C82,76.9 78.9,80 75,80 L33,80 C29.1,80 26,76.9 26,73 L26,58 C26,55.8 27.8,54 30,54 Z"/>
+              <path fill="#CBD5E1" d="M34,74 L74,74 C74.8,74 75.5,74.7 75.5,75.5 C75.5,76.3 74.8,77 74,77 L34,77 C33.2,77 32.5,76.3 32.5,75.5 C32.5,74.7 33.2,74 34,74 Z"/>
+              <path fill="url(#spG)" d="M54,23 C55.6,34.5 60.5,39.4 72,41 C60.5,42.6 55.6,47.5 54,59 C52.4,47.5 47.5,42.6 36,41 C47.5,39.4 52.4,34.5 54,23 Z"/>
+              <path fill="#E0F2FE" d="M71,24 C71.7,27.8 73.2,29.3 77,30 C73.2,30.7 71.7,32.2 71,36 C70.3,32.2 68.8,30.7 65,30 C68.8,29.3 70.3,27.8 71,24 Z"/>
+              <path fill="#C4B5FD" d="M36,28 C36.5,30.2 37.3,31 39.5,31.5 C37.3,32 36.5,32.8 36,35 C35.5,32.8 34.7,32 32.5,31.5 C34.7,31 35.5,30.2 36,28 Z"/>
+            </g>
+          </svg>
+        </div>
+        <div class="title">Agent Inbox</div>
+      </div>
+
+      <div class="subtitle">
+        Monitor and reply to your self-hosted AI coding agents from anywhere—just like an email inbox.
+      </div>
+
+      <div class="chips">
+        <div class="chip accent">Self-Hosted Bridge</div>
+        <div class="chip">Tailscale &amp; QR Pair</div>
+        <div class="chip">Open Source (MIT)</div>
+        <div class="chip">Offline Demo Mode</div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="phone-card">
+        <div class="phone-header">
+          <div class="phone-header-title">Inbox (3)</div>
+          <div class="pill-live">● Connected</div>
+        </div>
+
+        <div class="thread active">
+          <div class="avatar agy">A</div>
+          <div class="t-body">
+            <div class="t-top">
+              <div class="t-title">Refactor API retry &amp; tests</div>
+              <div class="t-dot"></div>
+            </div>
+            <div class="t-snip">All 24 unit tests passed after adding exponential backoff. Ready for review!</div>
+          </div>
+        </div>
+
+        <div class="thread">
+          <div class="avatar hermes">H</div>
+          <div class="t-body">
+            <div class="t-top">
+              <div class="t-title">Nightly build summary #418</div>
+              <div class="t-dot"></div>
+            </div>
+            <div class="t-snip">Build succeeded with 0 warnings. Docker image size reduced by 18%.</div>
+          </div>
+        </div>
+
+        <div class="thread">
+          <div class="avatar agy">A</div>
+          <div class="t-body">
+            <div class="t-top">
+              <div class="t-title">Release notes draft v0.2.0</div>
+            </div>
+            <div class="t-snip">Prepared bilingual release notes covering CLI packaging &amp; demo mode.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
