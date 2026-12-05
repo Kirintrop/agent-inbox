@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Agent Inbox</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+      line-height: 1.7;
+    }
+    h1 { font-size: 1.8rem; margin-bottom: 0.25rem; }
+    h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 1px solid #8884; padding-bottom: 0.25rem; }
+    .meta { color: #666; font-size: 0.9rem; margin-bottom: 1.5rem; }
+    .lang-nav { margin-bottom: 1.5rem; font-size: 0.95rem; }
+    hr { border: 0; border-top: 1px solid #8884; margin: 3rem 0; }
+    code { background: #8882; padding: 2px 6px; border-radius: 4px; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <div class="lang-nav">
+    <a href="#en">English</a> | <a href="#ja">日本語</a>
+  </div>
+
+  <section id="en">
+    <h1>Privacy Policy — Agent Inbox</h1>
+    <p class="meta">Last updated: December 5, 2026 | App ID: <code>io.github.kirintrop.agentinbox</code> | Developer: kardia</p>
+
+    <h2>1. Overview</h2>
+    <p>Agent Inbox is an open-source mobile client for connecting to a self-hosted Agent Inbox Bridge server that you run on your own computer. Protecting your privacy is a core design principle of this app.</p>
+
+    <h2>2. Data Collection and Sharing</h2>
+    <p><strong>We do not collect, store, or share any personal data.</strong></p>
+    <ul>
+      <li>No analytics, telemetry, crash reporting, or advertising SDKs are included.</li>
+      <li>No data is ever transmitted to servers operated by the developer or any third party.</li>
+      <li>All network traffic occurs strictly between your device and the Bridge server URL that you explicitly configure (e.g., over your private Tailscale network or local LAN).</li>
+    </ul>
+
+    <h2>3. Data Stored Locally on Your Device</h2>
+    <p>To function, the app stores the following configuration locally in Android DataStore on your device:</p>
+    <ul>
+      <li>The Bridge server URL and pairing access token you entered or scanned.</li>
+      <li>Display preferences, reply shortcuts, and unsent message drafts.</li>
+    </ul>
+    <p>This data never leaves your device except when communicating directly with your own Bridge server. You can delete all stored credentials at any time via <strong>Settings &gt; Disconnect</strong> or by uninstalling the app.</p>
+
+    <h2>4. QR Code Scanning</h2>
+    <p>QR code pairing uses Google Play services Code Scanner (which does not require granting camera permission to the app). Scanned payloads are used solely to populate your Bridge URL and pairing token.</p>
+
+    <h2>5. Offline Demo Mode</h2>
+    <p>When using the built-in Demo Mode, the app operates completely offline using sample data bundled in the app and makes no network requests.</p>
+
+    <h2>6. Contact</h2>
+    <p>If you have any questions about this Privacy Policy, please open an issue on the public GitHub repository:<br />
+    <a href="https://github.com/Kirintrop/agent-inbox/issues">https://github.com/Kirintrop/agent-inbox/issues</a></p>
+  </section>
+
+  <hr />
+
+  <section id="ja">
+    <h1>プライバシーポリシー — Agent Inbox</h1>
+    <p class="meta">最終更新日: 2026年12月5日 | アプリID: <code>io.github.kirintrop.agentinbox</code> | 開発者: kardia</p>
+
+    <h2>1. 概要</h2>
+    <p>Agent Inbox は、ユーザー自身が所有・管理する PC 上で稼働する Agent Inbox Bridge サーバーへ接続するためのオープンソースのモバイルクライアントです。</p>
+
+    <h2>2. データの収集と第三者提供</h2>
+    <p><strong>開発者はユーザーの個人データを一切収集・保存・共有しません。</strong></p>
+    <ul>
+      <li>アナリティクス、トラッキング、広告 SDK、外部クラッシュ収集ツールは一切組み込まれていません。</li>
+      <li>開発者または第三者が管理するサーバーへデータが送信されることはありません。</li>
+      <li>ネットワーク通信は、ユーザーが明示的に設定した自身の Bridge サーバー（Tailscale プライベートネットワークやローカル LAN 等）との間でのみ行われます。</li>
+    </ul>
+
+    <h2>3. 端末内に保存されるデータ</h2>
+    <p>アプリの動作のため、以下の設定情報のみが端末内の Android DataStore に保存されます。</p>
+    <ul>
+      <li>ユーザーが入力または QR スキャンした Bridge サーバー URL およびアクセストークン</li>
+      <li>表示設定、返信ショートカット、未送信メッセージの下書き</li>
+    </ul>
+    <p>これらの情報はユーザー自身の Bridge サーバーとの通信以外の目的で端末外へ送信されることはありません。アプリ内の「設定 &gt; 切断」またはアプリのアンインストールによりいつでも消去できます。</p>
+
+    <h2>4. QR コードスキャンについて</h2>
+    <p>QR ペアリング機能は Google Play services Code Scanner を利用しており、本アプリ自体へのカメラ権限付与を必要としません。読み取った内容は接続先 URL とペアリングトークンの設定のみに使用されます。</p>
+
+    <h2>5. オフラインデモモードについて</h2>
+    <p>内蔵の「デモモード」はアプリ内のサンプルデータのみを用いて完全オフラインで動作し、外部通信を一切行いません。</p>
+
+    <h2>6. お問い合わせ</h2>
+    <p>本プライバシーポリシーに関するお問い合わせは、公開 GitHub リポジトリの Issues までご連絡ください。<br />
+    <a href="https://github.com/Kirintrop/agent-inbox/issues">https://github.com/Kirintrop/agent-inbox/issues</a></p>
+  </section>
+</body>
+</html>
