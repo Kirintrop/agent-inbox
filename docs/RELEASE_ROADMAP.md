@@ -41,7 +41,7 @@ flowchart TD
 - [x] CLI サブコマンド整備（`agent-inbox-bridge start` / `pair` / `doctor`、`--host` / `--port` / `--public-host` / `--no-qr` 対応）
 - [x] 導入済みエージェントの自動検出（`agy` / `hermes` 等、存在するアダプタのみ有効化・`AGENT_INBOX_AGENTS` 指定対応）
 - [x] 一般ユーザー向け導入ガイド作成（`docs/GETTING_STARTED.md`: Linux / macOS / Windows WSL + Tailscale 連携手順）
-- [ ] ライセンス選定（MIT 確定・`LICENSE` 追加済み）・GitHub Public リポジトリ公開・公開 URL での `uvx` / `pipx` 1コマンド起動検証（ローカルクリーン venv 検証済み）
+- [x] ライセンス選定（MIT 確定・`LICENSE` 追加済み）・GitHub Public リポジトリ公開（`https://github.com/Kirintrop/agent-inbox`）・公開 URL での `uvx` 1コマンド起動検証完了
 - **関所（Done 条件）**: 別環境（またはクリーンな仮想環境）で `uvx` / `pip` 1コマンドからサーバー起動→ペアリング→メッセージ送受信が通ること。
 - *(将来拡張)*: `Claude Code` / `Codex CLI` / `Gemini CLI` アダプタ追加、Go 単一バイナリ化（Phase 2 構想）。
 
