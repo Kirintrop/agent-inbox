@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +48,8 @@ fun PairingScreen(
     isLoading: Boolean,
     errorMessage: String?,
     onQrScanned: (String) -> Unit,
-    onManualConnect: (String, String) -> Unit
+    onManualConnect: (String, String) -> Unit,
+    onStartDemo: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var bridgeUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
@@ -169,6 +171,15 @@ fun PairingScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.connect_button))
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                TextButton(
+                    onClick = onStartDemo,
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.try_demo_mode))
                 }
             }
         }

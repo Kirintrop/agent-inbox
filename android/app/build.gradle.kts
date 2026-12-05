@@ -11,16 +11,34 @@ val persistentKeystore = file("/keys/debug.keystore")
 
 android {
     namespace = "com.agentinbox.app"
-    compileSdk = 35
-    buildToolsVersion = "35.0.0"
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.agentinbox.app"
+        applicationId = "io.github.kirintrop.agentinbox"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = appVersionCodeProp
         versionName = appVersionNameProp
     }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ENABLE_SELF_UPDATE", "false")
+        }
+        create("sideload") {
+            dimension = "distribution"
+            applicationIdSuffix = ".sideload"
+            versionNameSuffix = "-sideload"
+            buildConfigField("boolean", "ENABLE_SELF_UPDATE", "true")
+        }
+    }
+
+    val releaseStorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: ""
+    val releaseStoreFile = if (releaseStorePath.isNotBlank()) file(releaseStorePath) else null
+    val hasReleaseSigning = releaseStoreFile != null && releaseStoreFile.exists()
 
     signingConfigs {
         getByName("debug") {
@@ -31,6 +49,14 @@ android {
                 keyPassword = "android"
             }
         }
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "upload"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+            }
+        }
     }
 
     buildTypes {
@@ -39,6 +65,9 @@ android {
         }
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -86,4 +115,6 @@ dependencies {
     // Jetpack Glance AppWidget
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
+
+    testImplementation("junit:junit:4.13.2")
 }

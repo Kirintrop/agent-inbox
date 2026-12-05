@@ -123,4 +123,7 @@
     <string name="workspace_alias_hint">例: インボックス、ラジオ</string>
     <string name="workspace_pin_checkbox">ピン留めする</string>
     <string name="workspace_select_this">このフォルダを選択</string>
+    <string name="try_demo_mode">デモを試す（オフライン）</string>
+    <string name="demo_mode_banner">デモモード（オフライン体験中）</string>
+    <string name="demo_mode_exit">デモ終了</string>
 </resources>

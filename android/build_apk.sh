@@ -5,12 +5,13 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 KEY_DIR="${XDG_CACHE_HOME:-${HOME}/.cache}/agent-inbox-android"
 GRADLE_CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/agent-inbox-gradle"
 VERSION_FILE="${KEY_DIR}/version_code"
+SDK_IMAGE="${ANDROID_SDK_IMAGE:-ghcr.io/cirruslabs/android-sdk:36}"
 
 mkdir -p "${KEY_DIR}" "${GRADLE_CACHE}"
 
 if [ ! -f "${KEY_DIR}/debug.keystore" ]; then
     docker run --rm -u "$(id -u):$(id -g)" -v "${KEY_DIR}:/keys" \
-        ghcr.io/cirruslabs/android-sdk:35 \
+        "${SDK_IMAGE}" \
         keytool -genkeypair -v -keystore /keys/debug.keystore \
         -storepass android -alias androiddebugkey -keypass android \
         -keyalg RSA -keysize 2048 -validity 10000 \
@@ -24,7 +25,7 @@ else
 fi
 VERSION_NAME="0.1.${NEXT_CODE}"
 
-echo "Building Agent Inbox APK versionCode=${NEXT_CODE} (${VERSION_NAME})..."
+echo "Building Agent Inbox Sideload APK versionCode=${NEXT_CODE} (${VERSION_NAME})..."
 
 docker run --rm -u "$(id -u):$(id -g)" \
     -e GRADLE_USER_HOME=/gradle-cache \
@@ -32,8 +33,8 @@ docker run --rm -u "$(id -u):$(id -g)" \
     -v "${KEY_DIR}:/keys:ro" \
     -v "${SCRIPT_DIR}:/work" \
     -w /work \
-    ghcr.io/cirruslabs/android-sdk:35 \
-    ./gradlew assembleDebug \
+    "${SDK_IMAGE}" \
+    ./gradlew assembleSideloadDebug \
     -PappVersionCode="${NEXT_CODE}" \
     -PappVersionName="${VERSION_NAME}" \
     --no-daemon

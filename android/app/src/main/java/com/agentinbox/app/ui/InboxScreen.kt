@@ -294,6 +294,27 @@ fun InboxScreen(
                 if (state.isLoadingList || state.isUpdating) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
+                if (state.isDemoMode) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.demo_mode_banner),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onDisconnect) {
+                                Text(stringResource(R.string.demo_mode_exit))
+                            }
+                        }
+                    }
+                }
                 state.availableUpdate?.let { upd ->
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,

@@ -344,33 +344,35 @@ fun SettingsScreen(
                         )
                     }
 
-                    val update = state.availableUpdate
-                    if (update != null) {
-                        Button(
-                            onClick = onInstallUpdate,
-                            enabled = !state.isUpdating
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SystemUpdate,
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                if (state.isUpdating) {
-                                    "Downloading..."
-                                } else {
-                                    "${stringResource(R.string.settings_install_update)} (v${update.versionName})"
-                                }
-                            )
-                        }
-                    } else {
-                        OutlinedButton(onClick = onCheckUpdate) {
-                            Icon(
-                                imageVector = Icons.Default.SystemUpdate,
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.settings_check_update))
+                    if (BuildConfig.ENABLE_SELF_UPDATE) {
+                        val update = state.availableUpdate
+                        if (update != null) {
+                            Button(
+                                onClick = onInstallUpdate,
+                                enabled = !state.isUpdating
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SystemUpdate,
+                                    contentDescription = null
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    if (state.isUpdating) {
+                                        "Downloading..."
+                                    } else {
+                                        "${stringResource(R.string.settings_install_update)} (v${update.versionName})"
+                                    }
+                                )
+                            }
+                        } else {
+                            OutlinedButton(onClick = onCheckUpdate) {
+                                Icon(
+                                    imageVector = Icons.Default.SystemUpdate,
+                                    contentDescription = null
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.settings_check_update))
+                            }
                         }
                     }
                 }

@@ -123,4 +123,7 @@
     <string name="workspace_alias_hint">e.g. Inbox, Radio</string>
     <string name="workspace_pin_checkbox">Pin this workspace</string>
     <string name="workspace_select_this">Select this folder</string>
+    <string name="try_demo_mode">Try Demo Mode</string>
+    <string name="demo_mode_banner">Demo Mode (offline sample data)</string>
+    <string name="demo_mode_exit">Exit Demo</string>
 </resources>

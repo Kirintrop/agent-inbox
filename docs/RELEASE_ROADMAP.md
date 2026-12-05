@@ -46,13 +46,13 @@ flowchart TD
 - *(将来拡張)*: `Claude Code` / `Codex CLI` / `Gemini CLI` アダプタ追加、Go 単一バイナリ化（Phase 2 構想）。
 
 ### Phase 2: Android Play ストア対応
-- [ ] Gradle Product Flavors 分離（`play` / `sideload`）
+- [x] Gradle Product Flavors 分離（`play` / `sideload`）
   - `play`: `REQUEST_INSTALL_PACKAGES` 権限および自前 APK アップデーター UI を完全除外
   - `sideload`: 従来の自前 APK 更新機能を維持
-- [ ] リリース署名設定（アップロード用 keystore 生成・環境変数/ローカルプロパティ経由の安全な読み込み・`.gitignore` 優先）
-- [ ] `bundlePlayRelease`（`.aab` 生成）スクリプト整備（`android/build_aab.sh`）
-- [ ] `applicationId` の確定（Play Console 上で一意な ID か確認）および最新 Google Play ターゲット API 要件（`targetSdk`）確認
-- [ ] **審査突破用オフライン「デモモード」実装**
+- [x] リリース署名設定（アップロード用 keystore 生成・環境変数経由の安全な読み込み・リポ外 `~/.config/agent-inbox/android-signing/` 配置）
+- [x] `bundlePlayRelease`（`.aab` 生成）スクリプト整備（`android/build_aab.sh`、署名検証済み）
+- [x] `applicationId` 確定（`io.github.kirintrop.agentinbox` / sideload は `.sideload`）および `targetSdk = 36`（Android 16）対応
+- [x] **審査突破用オフライン「デモモード」実装**（`DemoRepository` ＋ JUnit 4/4 PASS）
   - ペアリング画面から「デモを試す（Demo Mode）」で入れるモック受信トレイ＆サンプル会話
   - ローカル PC に Bridge を立てられない Google Play 審査員でも全画面の動作確認を可能にする
 - **関所（Done 条件）**:
