@@ -1,0 +1,393 @@
+package com.agentinbox.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.agentinbox.app.BuildConfig
+import com.agentinbox.app.R
+import com.agentinbox.app.data.ReplyShortcut
+import com.agentinbox.app.data.ThemeMode
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    state: InboxUiState,
+    onBack: () -> Unit,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onShowThreadAvatarsChange: (Boolean) -> Unit,
+    onSnippetMaxLinesChange: (Int) -> Unit,
+    onDefaultAgentChange: (String) -> Unit,
+    onDefaultWorkspaceChange: (String) -> Unit,
+    onBrowseWorkspaces: (String?) -> Unit,
+    onUpsertWorkspace: (path: String, alias: String, pinned: Boolean, markUsed: Boolean) -> Unit,
+    onToggleWorkspacePin: (String) -> Unit,
+    onRemoveWorkspace: (String) -> Unit,
+    onShortcutsChange: (List<ReplyShortcut>) -> Unit,
+    onShortcutsPerRowChange: (Int) -> Unit,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
+    onDisconnect: () -> Unit,
+    onClearError: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val savedMsg = stringResource(R.string.settings_saved)
+
+    var showDisconnectDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.errorMessage) {
+        val msg = state.errorMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            onClearError()
+        }
+    }
+
+    if (showDisconnectDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisconnectDialog = false },
+            title = { Text(stringResource(R.string.disconnect_confirm_title)) },
+            text = { Text(stringResource(R.string.disconnect_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDisconnectDialog = false
+                    onDisconnect()
+                }) {
+                    Text(stringResource(R.string.disconnect))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDisconnectDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.settings_back)
+                        )
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Section 1: Display
+            SettingsSectionTitle(stringResource(R.string.settings_section_display))
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_theme),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = state.settings.themeMode == ThemeMode.SYSTEM,
+                                onClick = { onThemeModeChange(ThemeMode.SYSTEM) },
+                                label = { Text(stringResource(R.string.settings_theme_system)) }
+                            )
+                            FilterChip(
+                                selected = state.settings.themeMode == ThemeMode.LIGHT,
+                                onClick = { onThemeModeChange(ThemeMode.LIGHT) },
+                                label = { Text(stringResource(R.string.settings_theme_light)) }
+                            )
+                            FilterChip(
+                                selected = state.settings.themeMode == ThemeMode.DARK,
+                                onClick = { onThemeModeChange(ThemeMode.DARK) },
+                                label = { Text(stringResource(R.string.settings_theme_dark)) }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_show_avatars),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_show_avatars_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = state.settings.showThreadAvatars,
+                            onCheckedChange = onShowThreadAvatarsChange
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_snippet_lines),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1, 2, 3).forEach { lines ->
+                                FilterChip(
+                                    selected = state.settings.snippetMaxLines == lines,
+                                    onClick = { onSnippetMaxLinesChange(lines) },
+                                    label = { Text("$lines") }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section 2: New Session Defaults
+            SettingsSectionTitle(stringResource(R.string.settings_section_defaults))
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_default_agent),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = state.settings.defaultAgent == "agy",
+                                onClick = { onDefaultAgentChange("agy") },
+                                label = { Text("agy") }
+                            )
+                            FilterChip(
+                                selected = state.settings.defaultAgent == "hermes",
+                                onClick = { onDefaultAgentChange("hermes") },
+                                label = { Text("hermes") }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_default_workspace),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        WorkspaceDropdownField(
+                            selectedPath = state.settings.defaultWorkspace,
+                            savedWorkspaces = state.settings.savedWorkspaces,
+                            threadRecentPaths = state.threads.map { it.workspace }.filter { it.isNotBlank() },
+                            browseState = state.workspaceBrowse,
+                            isLoadingBrowse = state.isLoadingWorkspaceBrowse,
+                            browseError = state.workspaceBrowseError,
+                            onSelectPath = { selected ->
+                                onDefaultWorkspaceChange(selected)
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(savedMsg)
+                                }
+                            },
+                            onBrowse = onBrowseWorkspaces,
+                            onUpsertWorkspace = onUpsertWorkspace,
+                            onTogglePin = onToggleWorkspacePin,
+                            onRemoveWorkspace = onRemoveWorkspace
+                        )
+                    }
+                }
+            }
+
+            // Section 2.5: Reply Shortcuts
+            SettingsSectionTitle(stringResource(R.string.settings_section_shortcuts))
+            ShortcutSettingsSection(
+                shortcuts = state.settings.shortcuts,
+                shortcutsPerRow = state.settings.shortcutsPerRow,
+                onShortcutsChange = onShortcutsChange,
+                onShortcutsPerRowChange = onShortcutsPerRowChange
+            )
+
+            // Section 3: Connection
+            SettingsSectionTitle(stringResource(R.string.settings_section_connection))
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_connected_bridge),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = state.auth?.baseUrl ?: state.savedBaseUrl.ifBlank { "-" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showDisconnectDialog = true },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.disconnect))
+                    }
+                }
+            }
+
+            // Section 4: App Info
+            SettingsSectionTitle(stringResource(R.string.settings_section_app))
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_version),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    val update = state.availableUpdate
+                    if (update != null) {
+                        Button(
+                            onClick = onInstallUpdate,
+                            enabled = !state.isUpdating
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                if (state.isUpdating) {
+                                    "Downloading..."
+                                } else {
+                                    "${stringResource(R.string.settings_install_update)} (v${update.versionName})"
+                                }
+                            )
+                        }
+                    } else {
+                        OutlinedButton(onClick = onCheckUpdate) {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.settings_check_update))
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(horizontal = 4.dp)
+    )
+}

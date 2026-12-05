@@ -1,0 +1,614 @@
+package com.agentinbox.app.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import com.agentinbox.app.R
+import com.agentinbox.app.data.ReplyShortcut
+import com.agentinbox.app.data.ShortcutActionType
+import com.agentinbox.app.data.UploadResponse
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun NewSessionPane(
+    state: InboxUiState,
+    replyText: String,
+    onReplyTextChange: (String) -> Unit,
+    onLoadModels: (String) -> Unit,
+    onCreateSession: (agent: String, prompt: String, workspace: String?, model: String?, contextLength: Int?, reasoningEffort: String?, clearDraft: Boolean) -> Unit,
+    onUpdateShortcuts: (List<ReplyShortcut>) -> Unit,
+    onUploadAttachment: (Uri) -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onBrowseWorkspaces: (String?) -> Unit,
+    onUpsertWorkspace: (path: String, alias: String, pinned: Boolean, markUsed: Boolean) -> Unit,
+    onToggleWorkspacePin: (String) -> Unit,
+    onRemoveWorkspace: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var selectedAgent by remember { mutableStateOf(state.settings.defaultAgent) }
+    var selectedModelId by remember { mutableStateOf<String?>(null) }
+    var modelMenuExpanded by remember { mutableStateOf(false) }
+    var selectedContextLength by remember { mutableStateOf<Int?>(null) }
+    var contextMenuExpanded by remember { mutableStateOf(false) }
+    var selectedReasoning by remember { mutableStateOf<String?>(null) }
+    var workspaceText by remember { mutableStateOf(state.settings.defaultWorkspace) }
+
+    val agentModels = state.availableModels[selectedAgent].orEmpty()
+    val defaultModelLabel = stringResource(R.string.model_default)
+    val loadingModelsLabel = stringResource(R.string.model_loading)
+    val selectedModelOption = agentModels.firstOrNull { it.id == selectedModelId }
+    val selectedModelLabel = selectedModelOption?.label
+        ?: if (state.isLoadingModels && agentModels.isEmpty()) loadingModelsLabel else defaultModelLabel
+
+    val formatCtxK: (Int) -> String = { tokens ->
+        if (tokens >= 1024) "${tokens / 1024}k" else "$tokens"
+    }
+    val contextOptions = selectedModelOption?.contextOptions?.takeIf { it.isNotEmpty() }
+        ?: listOf(65536, 131072, 262144, 524288, 1048576)
+    val reasoningOptions = selectedModelOption?.reasoningOptions?.takeIf { it.isNotEmpty() }
+        ?: listOf("none", "low", "medium", "high", "xhigh")
+    val maxCtx = selectedModelOption?.maxContextLength
+    val defaultCtx = selectedModelOption?.defaultContextLength
+    val selectedContextLabel = when {
+        selectedContextLength != null && maxCtx != null ->
+            "${formatCtxK(selectedContextLength!!)} / ${formatCtxK(maxCtx)}"
+        selectedContextLength != null ->
+            formatCtxK(selectedContextLength!!)
+        defaultCtx != null && maxCtx != null ->
+            "$defaultModelLabel (${formatCtxK(defaultCtx)} / ${formatCtxK(maxCtx)})"
+        defaultCtx != null ->
+            "$defaultModelLabel (${formatCtxK(defaultCtx)})"
+        else -> defaultModelLabel
+    }
+
+    LaunchedEffect(selectedAgent) {
+        onLoadModels(selectedAgent)
+    }
+
+    Column(modifier = modifier) {
+        Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AgentBadge(agent = selectedAgent)
+                Text(
+                    text = stringResource(R.string.new_session),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        HorizontalDivider()
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = selectedAgent == "agy",
+                    onClick = {
+                        if (selectedAgent != "agy") {
+                            selectedAgent = "agy"
+                            selectedModelId = null
+                            selectedContextLength = null
+                            selectedReasoning = null
+                        }
+                    },
+                    label = { Text("agy") }
+                )
+                FilterChip(
+                    selected = selectedAgent == "hermes",
+                    onClick = {
+                        if (selectedAgent != "hermes") {
+                            selectedAgent = "hermes"
+                            selectedModelId = null
+                            selectedContextLength = null
+                            selectedReasoning = null
+                        }
+                    },
+                    label = { Text("hermes") }
+                )
+            }
+            ExposedDropdownMenuBox(
+                expanded = modelMenuExpanded,
+                onExpandedChange = { modelMenuExpanded = !modelMenuExpanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedTextField(
+                    value = selectedModelLabel,
+                    onValueChange = {},
+                    readOnly = true,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.model_label)) },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelMenuExpanded)
+                    },
+                    modifier = Modifier
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                        .fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    expanded = modelMenuExpanded,
+                    onDismissRequest = { modelMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(defaultModelLabel) },
+                        onClick = {
+                            selectedModelId = null
+                            selectedContextLength = null
+                            selectedReasoning = null
+                            modelMenuExpanded = false
+                        }
+                    )
+                    agentModels.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.label) },
+                            onClick = {
+                                selectedModelId = option.id
+                                selectedContextLength = null
+                                selectedReasoning = null
+                                modelMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            if (selectedAgent == "hermes") {
+                ExposedDropdownMenuBox(
+                    expanded = contextMenuExpanded,
+                    onExpandedChange = { contextMenuExpanded = !contextMenuExpanded },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = selectedContextLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.context_length_label)) },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = contextMenuExpanded)
+                        },
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                            .fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = contextMenuExpanded,
+                        onDismissRequest = { contextMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (defaultCtx != null) "$defaultModelLabel (${formatCtxK(defaultCtx)})"
+                                    else defaultModelLabel
+                                )
+                            },
+                            onClick = {
+                                selectedContextLength = null
+                                contextMenuExpanded = false
+                            }
+                        )
+                        contextOptions.forEach { ctxVal ->
+                            DropdownMenuItem(
+                                text = { Text(formatCtxK(ctxVal)) },
+                                onClick = {
+                                    selectedContextLength = ctxVal
+                                    contextMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.reasoning_effort_label),
+                    style = MaterialTheme.typography.labelMedium
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedReasoning == null,
+                        onClick = { selectedReasoning = null },
+                        label = {
+                            Text(
+                                selectedModelOption?.defaultReasoning?.let { "$defaultModelLabel ($it)" }
+                                    ?: defaultModelLabel
+                            )
+                        }
+                    )
+                    reasoningOptions.forEach { eff ->
+                        FilterChip(
+                            selected = selectedReasoning == eff,
+                            onClick = { selectedReasoning = eff },
+                            label = { Text(eff) }
+                        )
+                    }
+                }
+            }
+            WorkspaceDropdownField(
+                selectedPath = workspaceText,
+                savedWorkspaces = state.settings.savedWorkspaces,
+                threadRecentPaths = state.threads.map { it.workspace }.filter { it.isNotBlank() },
+                browseState = state.workspaceBrowse,
+                isLoadingBrowse = state.isLoadingWorkspaceBrowse,
+                browseError = state.workspaceBrowseError,
+                onSelectPath = { workspaceText = it },
+                onBrowse = onBrowseWorkspaces,
+                onUpsertWorkspace = onUpsertWorkspace,
+                onTogglePin = onToggleWorkspacePin,
+                onRemoveWorkspace = onRemoveWorkspace,
+                label = stringResource(R.string.workspace_field_label)
+            )
+        }
+
+        HorizontalDivider()
+
+        ChatInputBar(
+            threadId = NEW_SESSION_THREAD_ID,
+            replyText = replyText,
+            onReplyTextChange = onReplyTextChange,
+            placeholderResId = R.string.new_session_prompt_hint,
+            isRunning = false,
+            allowSendWhileRunning = false,
+            isSendingReply = state.isCreatingSession,
+            isCancelling = false,
+            isRewinding = false,
+            onSendReply = { text, clearDraft ->
+                onCreateSession(
+                    selectedAgent,
+                    text,
+                    workspaceText.trim().ifBlank { null },
+                    selectedModelId,
+                    if (selectedAgent == "hermes") selectedContextLength else null,
+                    if (selectedAgent == "hermes") selectedReasoning else null,
+                    clearDraft
+                )
+            },
+            onCancelRun = {},
+            onNewSession = null,
+            shortcuts = state.settings.shortcuts,
+            shortcutsPerRow = state.settings.shortcutsPerRow,
+            pendingAttachments = state.pendingAttachmentsFor(NEW_SESSION_THREAD_ID),
+            isUploadingAttachment = state.isUploadingAttachment,
+            onUpdateShortcuts = onUpdateShortcuts,
+            onUploadAttachment = onUploadAttachment,
+            onRemoveAttachment = onRemoveAttachment
+        )
+    }
+}
+
+@Composable
+internal fun ChatInputBar(
+    threadId: String,
+    replyText: String,
+    onReplyTextChange: (String) -> Unit,
+    placeholderResId: Int,
+    isRunning: Boolean,
+    allowSendWhileRunning: Boolean,
+    isSendingReply: Boolean,
+    isCancelling: Boolean,
+    isRewinding: Boolean,
+    onSendReply: (String, Boolean) -> Unit,
+    onCancelRun: () -> Unit,
+    onNewSession: (() -> Unit)?,
+    shortcuts: List<ReplyShortcut>,
+    shortcutsPerRow: Int,
+    pendingAttachments: List<UploadResponse>,
+    isUploadingAttachment: Boolean,
+    onUpdateShortcuts: (List<ReplyShortcut>) -> Unit,
+    onUploadAttachment: (Uri) -> Unit,
+    onRemoveAttachment: (String) -> Unit
+) {
+    val clipboardManager = LocalClipboardManager.current
+    var editingShortcut by remember { mutableStateOf<ReplyShortcut?>(null) }
+    var isAddingShortcut by remember { mutableStateOf(false) }
+
+    var replyFieldValue by remember(threadId) {
+        mutableStateOf(
+            TextFieldValue(
+                text = replyText,
+                selection = TextRange(replyText.length)
+            )
+        )
+    }
+    LaunchedEffect(threadId, replyText) {
+        if (replyFieldValue.text != replyText) {
+            replyFieldValue = TextFieldValue(
+                text = replyText,
+                selection = TextRange(replyText.length)
+            )
+        }
+    }
+
+    val insertTextAtCursor: (String) -> Unit = { insert ->
+        val current = replyFieldValue
+        val start = current.selection.min.coerceIn(0, current.text.length)
+        val end = current.selection.max.coerceIn(0, current.text.length)
+        val nextText = current.text.substring(0, start) + insert + current.text.substring(end)
+        val nextCursor = start + insert.length
+        replyFieldValue = TextFieldValue(
+            text = nextText,
+            selection = TextRange(nextCursor)
+        )
+        onReplyTextChange(nextText)
+    }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) onUploadAttachment(uri)
+    }
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) onUploadAttachment(uri)
+    }
+
+    if (isAddingShortcut || editingShortcut != null) {
+        val target = editingShortcut
+        ShortcutEditDialog(
+            initial = target,
+            onDismiss = {
+                editingShortcut = null
+                isAddingShortcut = false
+            },
+            onSave = { updated ->
+                val next = if (target == null) {
+                    shortcuts + updated
+                } else {
+                    shortcuts.map { if (it.id == target.id) updated else it }
+                }
+                onUpdateShortcuts(next)
+                editingShortcut = null
+                isAddingShortcut = false
+            },
+            onDelete = if (target != null) {
+                {
+                    onUpdateShortcuts(shortcuts.filterNot { it.id == target.id })
+                    editingShortcut = null
+                }
+            } else null,
+            onRequestAddNew = if (target != null) {
+                {
+                    editingShortcut = null
+                    isAddingShortcut = true
+                }
+            } else null
+        )
+    }
+
+    Surface(
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth().imePadding()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            // Row 1 (Top): Evenly distributed shortcut grid (no horizontal scroll; long-press to edit/add)
+            ShortcutGridBar(
+                shortcuts = shortcuts,
+                columns = shortcutsPerRow,
+                enabled = !isSendingReply,
+                onShortcutTap = { sc ->
+                    when (sc.action) {
+                        ShortcutActionType.INPUT_TEXT -> {
+                            insertTextAtCursor(sc.text)
+                        }
+                        ShortcutActionType.SEND_TEXT -> {
+                            if ((!isRunning || allowSendWhileRunning) && !isSendingReply && !isRewinding) {
+                                onSendReply(sc.text, false)
+                            }
+                        }
+                    }
+                },
+                onShortcutLongPress = { sc ->
+                    editingShortcut = sc
+                },
+                onAddShortcut = {
+                    isAddingShortcut = true
+                }
+            )
+
+            // Pending uploaded attachment chips
+            AttachmentChipsRow(
+                attachments = pendingAttachments,
+                isUploading = isUploadingAttachment,
+                onRemove = onRemoveAttachment
+            )
+
+            // Row 2 (Middle): Full-width message input field
+            OutlinedTextField(
+                value = replyFieldValue,
+                onValueChange = { next ->
+                    replyFieldValue = next
+                    if (next.text != replyText) {
+                        onReplyTextChange(next.text)
+                    }
+                },
+                placeholder = { Text(stringResource(placeholderResId)) },
+                enabled = !isSendingReply,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Row 3 (Bottom): Image, File, Paste, Add, Clear + Send/Stop button (no horizontal scroll)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                IconButton(
+                    onClick = { imagePickerLauncher.launch("image/*") },
+                    enabled = !isSendingReply && !isUploadingAttachment
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Image,
+                        contentDescription = stringResource(R.string.shortcut_attach_image),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = { filePickerLauncher.launch("*/*") },
+                    enabled = !isSendingReply && !isUploadingAttachment
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AttachFile,
+                        contentDescription = stringResource(R.string.shortcut_attach_file),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        val pasted = clipboardManager.getText()?.text.orEmpty()
+                        if (pasted.isNotEmpty()) {
+                            insertTextAtCursor(pasted)
+                        }
+                    },
+                    enabled = !isSendingReply
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentPaste,
+                        contentDescription = stringResource(R.string.shortcut_paste),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (onNewSession != null) {
+                    IconButton(
+                        onClick = onNewSession,
+                        enabled = !isSendingReply
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = stringResource(R.string.new_session),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (replyText.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            replyFieldValue = TextFieldValue("", TextRange.Zero)
+                            onReplyTextChange("")
+                        },
+                        enabled = !isSendingReply
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Clear,
+                            contentDescription = stringResource(R.string.shortcut_clear),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                val showStopButton = isRunning || isSendingReply
+                val showSendButton = !showStopButton || allowSendWhileRunning
+                val canSend = (replyText.isNotBlank() || pendingAttachments.isNotEmpty()) && !isSendingReply && !isRewinding && !isUploadingAttachment
+                if (showStopButton) {
+                    IconButton(
+                        onClick = onCancelRun,
+                        enabled = !isCancelling,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        if (isCancelling) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Stop,
+                                contentDescription = stringResource(R.string.cancel_run),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+                if (showSendButton) {
+                    IconButton(
+                        onClick = {
+                            val toSend = replyText.trim()
+                            if (toSend.isNotEmpty() || pendingAttachments.isNotEmpty()) {
+                                onSendReply(toSend, true)
+                            }
+                        },
+                        enabled = canSend,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = stringResource(R.string.send_reply),
+                            tint = if (canSend) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

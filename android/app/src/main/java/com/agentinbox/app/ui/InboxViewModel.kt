@@ -1,0 +1,1053 @@
+package com.agentinbox.app.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.agentinbox.app.R
+import com.agentinbox.app.data.AppSettings
+import com.agentinbox.app.data.AppStore
+import com.agentinbox.app.data.AppUpdater
+import com.agentinbox.app.data.ThemeMode
+import com.agentinbox.app.data.AppVersionInfo
+import com.agentinbox.app.data.AuthConfig
+import com.agentinbox.app.data.BridgeApiClient
+import com.agentinbox.app.data.ModelOption
+import com.agentinbox.app.data.QrPairPayload
+import com.agentinbox.app.data.ThreadDetail
+import com.agentinbox.app.data.ThreadMessage
+import com.agentinbox.app.data.ThreadStatePatch
+import com.agentinbox.app.data.ThreadSummary
+import com.agentinbox.app.data.UnauthorizedException
+import com.agentinbox.app.widget.InboxWidget
+import android.net.Uri
+import android.provider.OpenableColumns
+import com.agentinbox.app.data.ReplyShortcut
+import com.agentinbox.app.data.SavedWorkspace
+import com.agentinbox.app.data.UploadResponse
+import com.agentinbox.app.data.UserPreferencesPayload
+import com.agentinbox.app.data.WorkspaceBrowseResponse
+import com.agentinbox.app.data.defaultReplyShortcuts
+import com.agentinbox.app.data.toSyncedWorkspace
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+
+const val NEW_SESSION_THREAD_ID = "__new_session__"
+
+enum class InboxFilter { ALL, UNREAD, STARRED, ARCHIVED }
+
+data class InboxUiState(
+    val isInitializing: Boolean = true,
+    val auth: AuthConfig? = null,
+    val savedBaseUrl: String = "",
+    val threads: List<ThreadSummary> = emptyList(),
+    val selectedThreadId: String? = null,
+    val selectedDetail: ThreadDetail? = null,
+    val isLoadingList: Boolean = false,
+    val isLoadingDetail: Boolean = false,
+    val isPairing: Boolean = false,
+    val searchQuery: String = "",
+    val filter: InboxFilter = InboxFilter.ALL,
+    val errorMessage: String? = null,
+    val availableUpdate: AppVersionInfo? = null,
+    val isUpdating: Boolean = false,
+    val updateError: String? = null,
+    val isSendingReply: Boolean = false,
+    val isCancelling: Boolean = false,
+    val isRewinding: Boolean = false,
+    val isCreatingSession: Boolean = false,
+    val availableModels: Map<String, List<ModelOption>> = emptyMap(),
+    val isLoadingModels: Boolean = false,
+    val drafts: Map<String, String> = emptyMap(),
+    val draftAttachments: Map<String, List<UploadResponse>> = emptyMap(),
+    val isUploadingAttachment: Boolean = false,
+    val workspaceBrowse: WorkspaceBrowseResponse? = null,
+    val isLoadingWorkspaceBrowse: Boolean = false,
+    val workspaceBrowseError: String? = null,
+    val settings: AppSettings = AppSettings()
+) {
+    fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
+        return threadId?.let { draftAttachments[it] }.orEmpty()
+    }
+
+    fun filteredThreads(): List<ThreadSummary> {
+        val q = searchQuery.trim().lowercase()
+        return threads.filter { t ->
+            val matchFilter = when (filter) {
+                InboxFilter.ALL -> !t.archived
+                InboxFilter.UNREAD -> !t.archived && t.unread
+                InboxFilter.STARRED -> !t.archived && t.starred
+                InboxFilter.ARCHIVED -> t.archived
+            }
+            val matchQuery = if (q.isEmpty()) true else {
+                t.title.lowercase().contains(q) ||
+                    t.snippet.lowercase().contains(q) ||
+                    t.agent.lowercase().contains(q) ||
+                    t.workspace.lowercase().contains(q)
+            }
+            matchFilter && matchQuery
+        }
+    }
+}
+
+class InboxViewModel(application: Application) : AndroidViewModel(application) {
+    private val store = AppStore(application)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val _uiState = MutableStateFlow(InboxUiState())
+    val uiState: StateFlow<InboxUiState> = _uiState.asStateFlow()
+    private var replyPollJob: Job? = null
+    private var draftSaveJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val savedDrafts = store.draftsFlow.first()
+            if (savedDrafts.isNotEmpty()) {
+                _uiState.update { state ->
+                    state.copy(drafts = savedDrafts + state.drafts)
+                }
+            }
+        }
+        viewModelScope.launch {
+            store.appSettingsFlow.collect { settings ->
+                _uiState.update { it.copy(settings = settings) }
+            }
+        }
+        viewModelScope.launch {
+            store.savedBaseUrlFlow.collect { url ->
+                _uiState.update { it.copy(savedBaseUrl = url) }
+            }
+        }
+        viewModelScope.launch {
+            store.cachedThreadsFlow.collect { cached ->
+                _uiState.update { state ->
+                    if (state.threads.isEmpty() && cached.isNotEmpty()) {
+                        state.copy(threads = cached)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            store.authFlow.collect { auth ->
+                val wasNull = _uiState.value.auth == null
+                _uiState.update { it.copy(isInitializing = false, auth = auth) }
+                if (auth != null && wasNull) {
+                    refreshThreads()
+                    syncPreferencesFromServer()
+                    loadModels("agy")
+                    loadModels("hermes")
+                    browseWorkspaces(null)
+                    checkForUpdate(silent = true)
+                }
+            }
+        }
+    }
+
+    fun checkForUpdate(silent: Boolean = false) {
+        val baseUrl = _uiState.value.auth?.baseUrl ?: _uiState.value.savedBaseUrl
+        if (baseUrl.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(updateError = null) }
+            runCatching {
+                AppUpdater.checkForUpdate(baseUrl)
+            }.onSuccess { info ->
+                _uiState.update { it.copy(availableUpdate = info, updateError = null) }
+                if (!silent && info == null) {
+                    _uiState.update { it.copy(errorMessage = "Already up to date") }
+                }
+            }.onFailure { err ->
+                val msg = err.message ?: "Update check failed"
+                _uiState.update {
+                    it.copy(
+                        updateError = msg,
+                        errorMessage = if (!silent) msg else it.errorMessage
+                    )
+                }
+            }
+        }
+    }
+
+    fun installUpdate() {
+        val baseUrl = _uiState.value.auth?.baseUrl ?: _uiState.value.savedBaseUrl
+        val info = _uiState.value.availableUpdate ?: return
+        if (baseUrl.isBlank() || _uiState.value.isUpdating) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdating = true, updateError = null, errorMessage = null) }
+            runCatching {
+                val apkFile = AppUpdater.downloadApk(getApplication(), baseUrl, info)
+                AppUpdater.launchInstaller(getApplication(), apkFile)
+            }.onSuccess {
+                _uiState.update { it.copy(isUpdating = false, updateError = null) }
+            }.onFailure { err ->
+                val msg = err.message ?: "Update install failed"
+                _uiState.update {
+                    it.copy(
+                        isUpdating = false,
+                        updateError = msg,
+                        errorMessage = msg
+                    )
+                }
+            }
+        }
+    }
+
+    fun pairWithQrPayload(rawText: String) {
+        val trimmed = rawText.trim()
+        val parsed = runCatching {
+            json.decodeFromString(QrPairPayload.serializer(), trimmed)
+        }.getOrNull()
+        if (parsed != null && parsed.host.isNotBlank() && parsed.token.isNotBlank()) {
+            pairManual(parsed.host, parsed.token)
+        } else {
+            _uiState.update { it.copy(errorMessage = "Invalid QR payload") }
+        }
+    }
+
+    fun pairManual(rawHost: String, pairToken: String) {
+        if (rawHost.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "Host address is required") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPairing = true, errorMessage = null) }
+            val baseUrl = BridgeApiClient.normalizeBaseUrl(rawHost)
+            runCatching {
+                if (pairToken.isBlank()) {
+                    BridgeApiClient.pairTailscale(baseUrl = baseUrl)
+                } else {
+                    BridgeApiClient.exchangePair(baseUrl = baseUrl, pairToken = pairToken)
+                }
+            }.onSuccess { res ->
+                store.saveAuth(baseUrl = baseUrl, accessToken = res.accessToken)
+                _uiState.update { it.copy(isPairing = false, errorMessage = null) }
+                refreshThreads()
+                checkForUpdate(silent = true)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isPairing = false,
+                        errorMessage = err.message ?: getApplication<Application>().getString(R.string.error_network)
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshThreads() {
+        val auth = _uiState.value.auth ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingList = true, errorMessage = null) }
+            runCatching {
+                BridgeApiClient.getThreads(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    includeArchived = true,
+                    limit = 150
+                )
+            }.onSuccess { res ->
+                _uiState.update { it.copy(threads = res.items, isLoadingList = false) }
+                store.saveCachedThreads(res.items)
+                InboxWidget.refreshAll(getApplication())
+            }.onFailure { err ->
+                handleApiError(err, stopListLoading = true)
+            }
+        }
+        val currentId = _uiState.value.selectedThreadId
+        if (currentId != null && currentId != NEW_SESSION_THREAD_ID && !currentId.startsWith("pending-new-")) {
+            reloadSelectedThread(silent = true)
+        }
+    }
+
+    fun reloadSelectedThread(silent: Boolean = false) {
+        val auth = _uiState.value.auth ?: return
+        val threadId = _uiState.value.selectedThreadId ?: return
+        if (threadId == NEW_SESSION_THREAD_ID || threadId.startsWith("pending-new-")) return
+        viewModelScope.launch {
+            if (!silent) {
+                _uiState.update { it.copy(isLoadingDetail = true) }
+            }
+            runCatching {
+                BridgeApiClient.getThreadDetail(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId
+                )
+            }.onSuccess { detail ->
+                if (_uiState.value.selectedThreadId == threadId) {
+                    _uiState.update { it.copy(selectedDetail = detail, isLoadingDetail = false) }
+                }
+            }.onFailure { err ->
+                if (!silent) {
+                    handleApiError(err, stopDetailLoading = true)
+                }
+            }
+        }
+    }
+
+    fun loadModels(agent: String) {
+        val auth = _uiState.value.auth ?: return
+        if (_uiState.value.availableModels.containsKey(agent)) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingModels = true) }
+            runCatching {
+                BridgeApiClient.getModels(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    agent = agent
+                )
+            }.onSuccess { list ->
+                _uiState.update { state ->
+                    state.copy(
+                        availableModels = state.availableModels + (agent to list),
+                        isLoadingModels = false
+                    )
+                }
+            }.onFailure {
+                _uiState.update { it.copy(isLoadingModels = false) }
+            }
+        }
+    }
+
+    fun openNewSession() {
+        replyPollJob?.cancel()
+        val defaultAgent = _uiState.value.settings.defaultAgent
+        _uiState.update {
+            it.copy(
+                selectedThreadId = NEW_SESSION_THREAD_ID,
+                selectedDetail = null,
+                isLoadingDetail = false,
+                errorMessage = null
+            )
+        }
+        loadModels(defaultAgent)
+    }
+
+    fun createNewSession(
+        agent: String,
+        prompt: String,
+        workspace: String?,
+        model: String? = null,
+        contextLength: Int? = null,
+        reasoningEffort: String? = null,
+        clearDraft: Boolean = true
+    ) {
+        val auth = _uiState.value.auth ?: return
+        val attachments = if (clearDraft) _uiState.value.pendingAttachmentsFor(NEW_SESSION_THREAD_ID) else emptyList()
+        val trimmed = prompt.trim()
+        if ((trimmed.isEmpty() && attachments.isEmpty()) || _uiState.value.isCreatingSession) return
+
+        val composed = if (attachments.isEmpty()) {
+            trimmed
+        } else {
+            val attBlock = attachments.joinToString("\n") { "- ${it.path}" }
+            if (trimmed.isEmpty()) "[Attachments]\n$attBlock" else "$trimmed\n\n[Attachments]\n$attBlock"
+        }
+
+        val existingIds = _uiState.value.threads.map { it.id }.toSet()
+        val pendingId = "pending-new-${System.currentTimeMillis()}"
+        val nowIso = java.time.Instant.now().toString()
+        val titlePreview = trimmed.lineSequence().firstOrNull()?.take(48).orEmpty().ifBlank { "New Session" }
+        val optimisticDetail = ThreadDetail(
+            id = pendingId,
+            agent = agent,
+            externalId = pendingId,
+            title = titlePreview,
+            snippet = composed.take(120),
+            status = "running",
+            workspace = workspace?.trim().orEmpty(),
+            updatedAt = nowIso,
+            unread = false,
+            starred = false,
+            archived = false,
+            labels = emptyList(),
+            messageCount = 1,
+            messages = listOf(
+                ThreadMessage(
+                    id = "pending-msg-1",
+                    role = "user",
+                    content = composed,
+                    toolName = null,
+                    timestamp = nowIso
+                )
+            )
+        )
+
+        replyPollJob?.cancel()
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCreatingSession = true,
+                    selectedThreadId = pendingId,
+                    selectedDetail = optimisticDetail,
+                    isLoadingDetail = false,
+                    errorMessage = null
+                )
+            }
+            runCatching {
+                BridgeApiClient.createThread(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    agent = agent,
+                    prompt = composed,
+                    workspace = workspace,
+                    model = model,
+                    contextLength = contextLength,
+                    reasoningEffort = reasoningEffort
+                )
+            }.onSuccess {
+                workspace?.trim()?.takeIf { it.isNotEmpty() }?.let { recordWorkspaceUsed(it) }
+                _uiState.update { state ->
+                    state.copy(
+                        isCreatingSession = false,
+                        drafts = if (clearDraft) state.drafts - NEW_SESSION_THREAD_ID else state.drafts,
+                        draftAttachments = if (clearDraft) state.draftAttachments - NEW_SESSION_THREAD_ID else state.draftAttachments
+                    )
+                }
+                if (clearDraft) {
+                    draftSaveJob?.cancel()
+                    store.saveDrafts(_uiState.value.drafts)
+                }
+                // Fast initial polling so the real thread seamlessly replaces the placeholder
+                viewModelScope.launch {
+                    val delays = longArrayOf(300L, 500L, 700L, 1000L, 1200L)
+                    repeat(25) { attempt ->
+                        delay(if (attempt < delays.size) delays[attempt] else 1500L)
+                        val currentAuth = _uiState.value.auth ?: return@launch
+                        val res = runCatching {
+                            BridgeApiClient.getThreads(
+                                baseUrl = currentAuth.baseUrl,
+                                accessToken = currentAuth.accessToken,
+                                limit = 100
+                            )
+                        }.getOrNull() ?: return@repeat
+
+                        _uiState.update { it.copy(threads = res.items) }
+                        store.saveCachedThreads(res.items)
+                        InboxWidget.refreshAll(getApplication())
+
+                        val created = res.items.firstOrNull { it.agent == agent && it.id !in existingIds }
+                        if (created != null) {
+                            if (_uiState.value.selectedThreadId == pendingId) {
+                                selectThread(created.id)
+                                startReplyPolling(created.id, 0)
+                            }
+                            return@launch
+                        }
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update { state ->
+                    state.copy(
+                        isCreatingSession = false,
+                        selectedThreadId = if (state.selectedThreadId == pendingId) NEW_SESSION_THREAD_ID else state.selectedThreadId,
+                        selectedDetail = if (state.selectedDetail?.id == pendingId) null else state.selectedDetail
+                    )
+                }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun selectThread(threadId: String?) {
+        replyPollJob?.cancel()
+        if (threadId == null) {
+            _uiState.update { it.copy(selectedThreadId = null, selectedDetail = null) }
+            return
+        }
+        val auth = _uiState.value.auth ?: return
+        _uiState.update { it.copy(selectedThreadId = threadId, isLoadingDetail = true) }
+        viewModelScope.launch {
+            runCatching {
+                BridgeApiClient.getThreadDetail(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId
+                )
+            }.onSuccess { detail ->
+                _uiState.update { it.copy(selectedDetail = detail, isLoadingDetail = false) }
+                if (detail.unread) {
+                    applyStatePatch(threadId, ThreadStatePatch(unread = false))
+                }
+            }.onFailure { err ->
+                handleApiError(err, stopDetailLoading = true)
+            }
+        }
+    }
+
+    fun toggleStar(thread: ThreadSummary) {
+        applyStatePatch(thread.id, ThreadStatePatch(starred = !thread.starred))
+    }
+
+    fun toggleUnread(thread: ThreadSummary) {
+        applyStatePatch(thread.id, ThreadStatePatch(unread = !thread.unread))
+    }
+
+    fun toggleArchive(thread: ThreadSummary) {
+        applyStatePatch(thread.id, ThreadStatePatch(archived = !thread.archived))
+    }
+
+    fun updateDraft(threadId: String, text: String) {
+        if (threadId.isBlank()) return
+        _uiState.update { state ->
+            val next = if (text.isEmpty()) {
+                state.drafts - threadId
+            } else {
+                state.drafts + (threadId to text)
+            }
+            state.copy(drafts = next)
+        }
+        draftSaveJob?.cancel()
+        draftSaveJob = viewModelScope.launch {
+            delay(150)
+            store.saveDrafts(_uiState.value.drafts)
+        }
+    }
+
+    fun sendReply(message: String, clearDraft: Boolean = true) {
+        val auth = _uiState.value.auth ?: return
+        val detail = _uiState.value.selectedDetail ?: return
+        if (detail.id.startsWith("pending-new-")) return
+        val attachments = if (clearDraft) _uiState.value.pendingAttachmentsFor(detail.id) else emptyList()
+        val trimmed = message.trim()
+        if ((trimmed.isEmpty() && attachments.isEmpty()) || _uiState.value.isSendingReply) return
+
+        val composed = if (attachments.isEmpty()) {
+            trimmed
+        } else {
+            val attBlock = attachments.joinToString("\n") { "- ${it.path}" }
+            if (trimmed.isEmpty()) "[Attachments]\n$attBlock" else "$trimmed\n\n[Attachments]\n$attBlock"
+        }
+
+        val threadId = detail.id
+        val prevCount = detail.messages.size
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSendingReply = true, errorMessage = null) }
+            runCatching {
+                BridgeApiClient.sendReply(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId,
+                    message = composed
+                )
+            }.onSuccess { res ->
+                val optimistic = ThreadMessage(
+                    id = "local-${System.currentTimeMillis()}",
+                    role = "user",
+                    content = composed,
+                    toolName = null,
+                    timestamp = res.queuedAt
+                )
+                _uiState.update { state ->
+                    val updatedDetail = state.selectedDetail?.let { d ->
+                        if (d.id == threadId) {
+                            d.copy(
+                                status = "running",
+                                messages = d.messages + optimistic
+                            )
+                        } else d
+                    }
+                    val updatedList = state.threads.map { t ->
+                        if (t.id == threadId) t.copy(status = "running") else t
+                    }
+                    state.copy(
+                        isSendingReply = false,
+                        drafts = if (clearDraft) state.drafts - threadId else state.drafts,
+                        draftAttachments = if (clearDraft) state.draftAttachments - threadId else state.draftAttachments,
+                        selectedDetail = updatedDetail,
+                        threads = updatedList
+                    )
+                }
+                if (clearDraft) {
+                    draftSaveJob?.cancel()
+                    store.saveDrafts(_uiState.value.drafts)
+                }
+                startReplyPolling(threadId, prevCount)
+            }.onFailure { err ->
+                _uiState.update { it.copy(isSendingReply = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun uploadAttachment(uri: Uri) {
+        val auth = _uiState.value.auth ?: return
+        val threadId = _uiState.value.selectedThreadId ?: return
+        if (_uiState.value.isUploadingAttachment) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUploadingAttachment = true, errorMessage = null) }
+            runCatching {
+                val resolver = getApplication<Application>().contentResolver
+                val mime = resolver.getType(uri) ?: "application/octet-stream"
+                var filename = "upload.bin"
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            val name = cursor.getString(idx)
+                            if (!name.isNullOrBlank()) filename = name
+                        }
+                    }
+                }
+                val bytes = withContext(Dispatchers.IO) {
+                    resolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Cannot read selected file")
+                }
+                if (bytes.size > 20 * 1024 * 1024) {
+                    throw IllegalArgumentException("File exceeds 20MB limit")
+                }
+                BridgeApiClient.uploadFile(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    filename = filename,
+                    mimeType = mime,
+                    bytes = bytes
+                )
+            }.onSuccess { uploaded ->
+                _uiState.update { state ->
+                    val current = state.draftAttachments[threadId].orEmpty()
+                    state.copy(
+                        isUploadingAttachment = false,
+                        draftAttachments = state.draftAttachments + (threadId to (current + uploaded))
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isUploadingAttachment = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun removeAttachment(path: String) {
+        val threadId = _uiState.value.selectedThreadId ?: return
+        _uiState.update { state ->
+            val updated = state.draftAttachments[threadId].orEmpty().filterNot { it.path == path }
+            val nextMap = if (updated.isEmpty()) {
+                state.draftAttachments - threadId
+            } else {
+                state.draftAttachments + (threadId to updated)
+            }
+            state.copy(draftAttachments = nextMap)
+        }
+    }
+
+    fun clearAttachments() {
+        val threadId = _uiState.value.selectedThreadId ?: return
+        _uiState.update { it.copy(draftAttachments = it.draftAttachments - threadId) }
+    }
+
+    fun cancelActiveRun() {
+        val auth = _uiState.value.auth ?: return
+        val threadId = _uiState.value.selectedThreadId ?: return
+        if (_uiState.value.isCancelling) return
+
+        replyPollJob?.cancel()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCancelling = true, isSendingReply = false, errorMessage = null) }
+            runCatching {
+                BridgeApiClient.cancelThread(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId
+                )
+            }.onSuccess {
+                _uiState.update { state ->
+                    val updatedDetail = state.selectedDetail?.let { d ->
+                        if (d.id == threadId) d.copy(status = "idle") else d
+                    }
+                    val updatedList = state.threads.map { t ->
+                        if (t.id == threadId) t.copy(status = "idle") else t
+                    }
+                    state.copy(
+                        isCancelling = false,
+                        selectedDetail = updatedDetail,
+                        threads = updatedList,
+                        errorMessage = getApplication<Application>().getString(R.string.run_cancelled)
+                    )
+                }
+                reloadSelectedThread(silent = true)
+                refreshThreads()
+            }.onFailure { err ->
+                _uiState.update { it.copy(isCancelling = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun rewindToMessage(messageId: String, inclusive: Boolean) {
+        val auth = _uiState.value.auth ?: return
+        val threadId = _uiState.value.selectedThreadId ?: return
+        if (_uiState.value.isRewinding) return
+
+        replyPollJob?.cancel()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRewinding = true, isSendingReply = false, errorMessage = null) }
+            runCatching {
+                BridgeApiClient.rewindThread(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId,
+                    messageId = messageId,
+                    inclusive = inclusive
+                )
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        isRewinding = false,
+                        errorMessage = getApplication<Application>().getString(R.string.rewind_done)
+                    )
+                }
+                reloadSelectedThread(silent = false)
+                refreshThreads()
+            }.onFailure { err ->
+                _uiState.update { it.copy(isRewinding = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    private fun startReplyPolling(threadId: String, initialMessageCount: Int) {
+        replyPollJob?.cancel()
+        replyPollJob = viewModelScope.launch {
+            repeat(30) {
+                delay(3000)
+                val auth = _uiState.value.auth ?: return@launch
+                if (_uiState.value.selectedThreadId != threadId) return@launch
+                val fetched = runCatching {
+                    BridgeApiClient.getThreadDetail(
+                        baseUrl = auth.baseUrl,
+                        accessToken = auth.accessToken,
+                        threadId = threadId
+                    )
+                }.getOrNull() ?: return@repeat
+
+                if (_uiState.value.selectedThreadId == threadId) {
+                    _uiState.update { state ->
+                        val keepOptimistic = fetched.messages.size <= initialMessageCount
+                        val mergedMessages = if (keepOptimistic) {
+                            state.selectedDetail?.messages ?: fetched.messages
+                        } else {
+                            fetched.messages
+                        }
+                        state.copy(selectedDetail = fetched.copy(messages = mergedMessages))
+                    }
+                }
+                if (fetched.status != "running" && fetched.messages.size > initialMessageCount) {
+                    refreshThreads()
+                    return@launch
+                }
+            }
+        }
+    }
+
+    private fun applyStatePatch(threadId: String, patch: ThreadStatePatch) {
+        val auth = _uiState.value.auth ?: return
+        viewModelScope.launch {
+            runCatching {
+                BridgeApiClient.patchThreadState(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId,
+                    patch = patch
+                )
+            }.onSuccess { updated ->
+                val newList = _uiState.value.threads.map {
+                    if (it.id == updated.id) updated else it
+                }
+                val newDetail = _uiState.value.selectedDetail?.let { d ->
+                    if (d.id == updated.id) {
+                        d.copy(
+                            unread = updated.unread,
+                            starred = updated.starred,
+                            archived = updated.archived,
+                            labels = updated.labels
+                        )
+                    } else d
+                }
+                _uiState.update {
+                    it.copy(
+                        threads = newList,
+                        selectedDetail = newDetail,
+                        selectedThreadId = if (updated.archived && it.selectedThreadId == updated.id) null else it.selectedThreadId
+                    )
+                }
+                store.saveCachedThreads(newList)
+                InboxWidget.refreshAll(getApplication())
+            }.onFailure { err ->
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun updateFilter(filter: InboxFilter) {
+        _uiState.update { it.copy(filter = filter) }
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    fun updateThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            store.saveThemeMode(mode)
+        }
+    }
+
+    fun updateShowThreadAvatars(show: Boolean) {
+        viewModelScope.launch {
+            store.saveShowThreadAvatars(show)
+        }
+    }
+
+    fun updateSnippetMaxLines(lines: Int) {
+        viewModelScope.launch {
+            store.saveSnippetMaxLines(lines)
+        }
+    }
+
+    fun syncPreferencesFromServer() {
+        val auth = _uiState.value.auth ?: return
+        viewModelScope.launch {
+            runCatching {
+                BridgeApiClient.getPreferences(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken
+                )
+            }.onSuccess { serverPrefs ->
+                if (serverPrefs.updatedAt != null) {
+                    store.applySyncedPreferences(
+                        defaultAgent = serverPrefs.defaultAgent,
+                        defaultWorkspace = serverPrefs.defaultWorkspace,
+                        savedWorkspaces = serverPrefs.savedWorkspaces.map { it.toSavedWorkspace() },
+                        shortcuts = serverPrefs.shortcuts
+                    )
+                } else {
+                    val local = store.getAppSettingsOnce()
+                    val hasLocalCustom = local.savedWorkspaces.isNotEmpty() ||
+                        local.defaultWorkspace.isNotEmpty() ||
+                        local.defaultAgent != "agy" ||
+                        local.shortcuts != defaultReplyShortcuts()
+                    if (hasLocalCustom) {
+                        pushPreferencesToServer(local)
+                    }
+                }
+            }.onFailure { err ->
+                if (err is UnauthorizedException) {
+                    handleApiError(err)
+                }
+            }
+        }
+    }
+
+    private fun pushPreferencesToServer(settings: AppSettings) {
+        val auth = _uiState.value.auth ?: return
+        val payload = UserPreferencesPayload(
+            defaultAgent = settings.defaultAgent,
+            defaultWorkspace = settings.defaultWorkspace,
+            savedWorkspaces = settings.savedWorkspaces.map { it.toSyncedWorkspace() },
+            shortcuts = settings.shortcuts
+        )
+        viewModelScope.launch {
+            runCatching {
+                BridgeApiClient.putPreferences(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    payload = payload
+                )
+            }.onFailure { err ->
+                if (err is UnauthorizedException) {
+                    handleApiError(err)
+                }
+            }
+        }
+    }
+
+    fun updateDefaultAgent(agent: String) {
+        val normalized = if (agent == "hermes") "hermes" else "agy"
+        viewModelScope.launch {
+            store.saveDefaultAgent(normalized)
+            pushPreferencesToServer(_uiState.value.settings.copy(defaultAgent = normalized))
+        }
+    }
+
+    fun updateDefaultWorkspace(workspace: String) {
+        val trimmed = workspace.trim()
+        viewModelScope.launch {
+            store.saveDefaultWorkspace(trimmed)
+            pushPreferencesToServer(_uiState.value.settings.copy(defaultWorkspace = trimmed))
+        }
+    }
+
+    fun browseWorkspaces(path: String? = null) {
+        val auth = _uiState.value.auth ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingWorkspaceBrowse = true, workspaceBrowseError = null) }
+            runCatching {
+                BridgeApiClient.browseWorkspaces(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    path = path
+                )
+            }.onSuccess { res ->
+                _uiState.update {
+                    it.copy(
+                        workspaceBrowse = res,
+                        isLoadingWorkspaceBrowse = false,
+                        workspaceBrowseError = null
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingWorkspaceBrowse = false,
+                        workspaceBrowseError = err.message ?: "Failed to load directories"
+                    )
+                }
+            }
+        }
+    }
+
+    fun recordWorkspaceUsed(path: String) {
+        val normalized = path.trim().trimEnd('/')
+        if (normalized.isEmpty()) return
+        val home = _uiState.value.workspaceBrowse?.homePath?.trimEnd('/').orEmpty()
+        if (home.isNotEmpty() && normalized == home) return
+        val now = System.currentTimeMillis()
+        val current = _uiState.value.settings.savedWorkspaces
+        val existing = current.firstOrNull { it.path.trimEnd('/') == normalized }
+        val updatedEntry = if (existing != null) {
+            existing.copy(path = normalized, lastUsedAt = now)
+        } else {
+            SavedWorkspace(path = normalized, alias = "", pinned = false, lastUsedAt = now)
+        }
+        val merged = mergeAndTrimWorkspaces(current, updatedEntry)
+        viewModelScope.launch {
+            store.saveWorkspaces(merged)
+            pushPreferencesToServer(_uiState.value.settings.copy(savedWorkspaces = merged))
+        }
+    }
+
+    fun upsertSavedWorkspace(
+        path: String,
+        alias: String,
+        pinned: Boolean,
+        markUsed: Boolean = false
+    ) {
+        val normalized = path.trim().trimEnd('/')
+        if (normalized.isEmpty()) return
+        val current = _uiState.value.settings.savedWorkspaces
+        val existing = current.firstOrNull { it.path.trimEnd('/') == normalized }
+        val lastUsed = if (markUsed) System.currentTimeMillis() else (existing?.lastUsedAt ?: System.currentTimeMillis())
+        val updatedEntry = SavedWorkspace(
+            path = normalized,
+            alias = alias.trim(),
+            pinned = pinned,
+            lastUsedAt = lastUsed
+        )
+        val merged = mergeAndTrimWorkspaces(current, updatedEntry)
+        viewModelScope.launch {
+            store.saveWorkspaces(merged)
+            pushPreferencesToServer(_uiState.value.settings.copy(savedWorkspaces = merged))
+        }
+    }
+
+    fun toggleWorkspacePin(path: String) {
+        val normalized = path.trim().trimEnd('/')
+        if (normalized.isEmpty()) return
+        val current = _uiState.value.settings.savedWorkspaces
+        val existing = current.firstOrNull { it.path.trimEnd('/') == normalized } ?: return
+        val updatedEntry = existing.copy(pinned = !existing.pinned)
+        val merged = mergeAndTrimWorkspaces(current, updatedEntry)
+        viewModelScope.launch {
+            store.saveWorkspaces(merged)
+            pushPreferencesToServer(_uiState.value.settings.copy(savedWorkspaces = merged))
+        }
+    }
+
+    fun removeSavedWorkspace(path: String) {
+        val normalized = path.trim().trimEnd('/')
+        val filtered = _uiState.value.settings.savedWorkspaces.filterNot { it.path.trimEnd('/') == normalized }
+        viewModelScope.launch {
+            store.saveWorkspaces(filtered)
+            pushPreferencesToServer(_uiState.value.settings.copy(savedWorkspaces = filtered))
+        }
+    }
+
+    private fun mergeAndTrimWorkspaces(
+        current: List<SavedWorkspace>,
+        updated: SavedWorkspace
+    ): List<SavedWorkspace> {
+        val normalized = updated.path.trimEnd('/')
+        val others = current.filterNot { it.path.trimEnd('/') == normalized }
+        val all = listOf(updated) + others
+        val pinned = all.filter { it.pinned }.sortedByDescending { it.lastUsedAt }
+        val recent = all.filterNot { it.pinned }.sortedByDescending { it.lastUsedAt }.take(15)
+        return pinned + recent
+    }
+
+    fun updateReplyShortcuts(shortcuts: List<ReplyShortcut>) {
+        viewModelScope.launch {
+            store.saveReplyShortcuts(shortcuts)
+            pushPreferencesToServer(_uiState.value.settings.copy(shortcuts = shortcuts))
+        }
+    }
+
+    fun updateShortcutsPerRow(columns: Int) {
+        viewModelScope.launch {
+            store.saveShortcutsPerRow(columns)
+        }
+    }
+
+    fun disconnect() {
+        viewModelScope.launch {
+            store.clearAuth()
+            _uiState.update {
+                it.copy(
+                    auth = null,
+                    selectedThreadId = null,
+                    selectedDetail = null,
+                    errorMessage = null
+                )
+            }
+        }
+    }
+
+    private suspend fun handleApiError(
+        err: Throwable,
+        stopListLoading: Boolean = false,
+        stopDetailLoading: Boolean = false
+    ) {
+        if (err is UnauthorizedException) {
+            store.clearAuth()
+            _uiState.update {
+                it.copy(
+                    auth = null,
+                    isLoadingList = if (stopListLoading) false else it.isLoadingList,
+                    isLoadingDetail = if (stopDetailLoading) false else it.isLoadingDetail,
+                    errorMessage = getApplication<Application>().getString(R.string.error_unauthorized)
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    isLoadingList = if (stopListLoading) false else it.isLoadingList,
+                    isLoadingDetail = if (stopDetailLoading) false else it.isLoadingDetail,
+                    errorMessage = err.message ?: getApplication<Application>().getString(R.string.error_network)
+                )
+            }
+        }
+    }
+}

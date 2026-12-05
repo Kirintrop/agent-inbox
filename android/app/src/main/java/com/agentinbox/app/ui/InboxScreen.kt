@@ -1,0 +1,1609 @@
+package com.agentinbox.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.MenuOpen
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MarkEmailRead
+import androidx.compose.material.icons.filled.MarkEmailUnread
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.agentinbox.app.R
+import com.agentinbox.app.data.AuthConfig
+import com.agentinbox.app.data.ReplyShortcut
+import com.agentinbox.app.data.ShortcutActionType
+import com.agentinbox.app.data.ThreadDetail
+import com.agentinbox.app.data.UploadResponse
+import com.agentinbox.app.data.ThreadMessage
+import com.agentinbox.app.data.ThreadSummary
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.regex.Pattern
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun InboxScreen(
+    state: InboxUiState,
+    onRefresh: () -> Unit,
+    onDisconnect: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSearchChange: (String) -> Unit,
+    onFilterChange: (InboxFilter) -> Unit,
+    onSelectThread: (String?) -> Unit,
+    onToggleStar: (ThreadSummary) -> Unit,
+    onToggleUnread: (ThreadSummary) -> Unit,
+    onToggleArchive: (ThreadSummary) -> Unit,
+    onClearError: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
+    onSendReply: (String, Boolean) -> Unit,
+    onDraftChange: (threadId: String, text: String) -> Unit,
+    onCancelRun: () -> Unit,
+    onRewindMessage: (messageId: String, inclusive: Boolean) -> Unit,
+    onReloadThread: () -> Unit,
+    onLoadModels: (String) -> Unit,
+    onOpenNewSession: () -> Unit,
+    onCreateSession: (agent: String, prompt: String, workspace: String?, model: String?, contextLength: Int?, reasoningEffort: String?, clearDraft: Boolean) -> Unit,
+    onUpdateShortcuts: (List<ReplyShortcut>) -> Unit,
+    onUploadAttachment: (Uri) -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onBrowseWorkspaces: (String?) -> Unit,
+    onUpsertWorkspace: (path: String, alias: String, pinned: Boolean, markUsed: Boolean) -> Unit,
+    onToggleWorkspacePin: (String) -> Unit,
+    onRemoveWorkspace: (String) -> Unit
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val archivedMsg = stringResource(R.string.archived_snackbar)
+    val unarchivedMsg = stringResource(R.string.unarchived_snackbar)
+    val undoLabel = stringResource(R.string.undo)
+
+    val handleToggleArchive: (ThreadSummary) -> Unit = { thread ->
+        val wasArchived = thread.archived
+        onToggleArchive(thread)
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = if (wasArchived) unarchivedMsg else archivedMsg,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onToggleArchive(thread.copy(archived = !wasArchived))
+            }
+        }
+    }
+
+    LaunchedEffect(state.errorMessage) {
+        val msg = state.errorMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            onClearError()
+        }
+    }
+
+    var showSidebar by rememberSaveable { mutableStateOf(true) }
+    var showDisconnectDialog by remember { mutableStateOf(false) }
+
+    if (showDisconnectDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisconnectDialog = false },
+            title = { Text(stringResource(R.string.disconnect_confirm_title)) },
+            text = { Text(stringResource(R.string.disconnect_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDisconnectDialog = false
+                    onDisconnect()
+                }) {
+                    Text(stringResource(R.string.disconnect))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDisconnectDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isTwoPane = maxWidth >= 600.dp
+
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            floatingActionButton = {
+                if (state.selectedThreadId == null) {
+                    FloatingActionButton(onClick = onOpenNewSession) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = stringResource(R.string.new_session)
+                        )
+                    }
+                }
+            },
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_widget_ai),
+                                contentDescription = null,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(R.string.inbox_title),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        if (isTwoPane) {
+                            FilledTonalIconButton(
+                                onClick = { showSidebar = !showSidebar },
+                                modifier = Modifier
+                                    .padding(start = 8.dp, end = 4.dp)
+                                    .size(width = 56.dp, height = 48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (showSidebar) Icons.AutoMirrored.Filled.MenuOpen else Icons.Default.Menu,
+                                    contentDescription = stringResource(R.string.toggle_sidebar),
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        } else if (state.selectedThreadId != null) {
+                            IconButton(onClick = { onSelectThread(null) }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                            }
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = onRefresh) {
+                            Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
+                        }
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
+                        }
+                    }
+                )
+            }
+        ) { padding ->
+            Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+                if (state.isLoadingList || state.isUpdating) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                state.availableUpdate?.let { upd ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Update v${upd.versionName} available",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onInstallUpdate, enabled = !state.isUpdating) {
+                                Text(if (state.isUpdating) "Downloading..." else "Install")
+                            }
+                        }
+                    }
+                }
+
+                val isNewSession = state.selectedThreadId == NEW_SESSION_THREAD_ID
+
+                if (isTwoPane) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        AnimatedVisibility(visible = showSidebar) {
+                            Row(modifier = Modifier.fillMaxHeight()) {
+                                ThreadListPane(
+                                    state = state,
+                                    onRefresh = onRefresh,
+                                    onSearchChange = onSearchChange,
+                                    onFilterChange = onFilterChange,
+                                    onSelectThread = { onSelectThread(it) },
+                                    onToggleStar = onToggleStar,
+                                    onToggleArchive = handleToggleArchive,
+                                    modifier = Modifier.width(360.dp).fillMaxHeight()
+                                )
+                                VerticalDivider()
+                            }
+                        }
+                        if (isNewSession) {
+                            NewSessionPane(
+                                state = state,
+                                replyText = state.drafts[NEW_SESSION_THREAD_ID].orEmpty(),
+                                onReplyTextChange = { text -> onDraftChange(NEW_SESSION_THREAD_ID, text) },
+                                onLoadModels = onLoadModels,
+                                onCreateSession = onCreateSession,
+                                onUpdateShortcuts = onUpdateShortcuts,
+                                onUploadAttachment = onUploadAttachment,
+                                onRemoveAttachment = onRemoveAttachment,
+                                onBrowseWorkspaces = onBrowseWorkspaces,
+                                onUpsertWorkspace = onUpsertWorkspace,
+                                onToggleWorkspacePin = onToggleWorkspacePin,
+                                onRemoveWorkspace = onRemoveWorkspace,
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
+                        } else {
+                            ThreadDetailPane(
+                                detail = state.selectedDetail,
+                                replyText = state.selectedDetail?.id?.let { state.drafts[it] }.orEmpty(),
+                                onReplyTextChange = { text -> state.selectedDetail?.id?.let { id -> onDraftChange(id, text) } },
+                                isLoading = state.isLoadingDetail,
+                                isSendingReply = state.isSendingReply,
+                                isCancelling = state.isCancelling,
+                                isRewinding = state.isRewinding,
+                                onToggleStar = onToggleStar,
+                                onToggleUnread = onToggleUnread,
+                                onToggleArchive = handleToggleArchive,
+                                onSendReply = onSendReply,
+                                onCancelRun = onCancelRun,
+                                onRewindMessage = onRewindMessage,
+                                onReload = onReloadThread,
+                                onNewSession = onOpenNewSession,
+                                shortcuts = state.settings.shortcuts,
+                                shortcutsPerRow = state.settings.shortcutsPerRow,
+                                pendingAttachments = state.pendingAttachmentsFor(state.selectedDetail?.id),
+                                isUploadingAttachment = state.isUploadingAttachment,
+                                onUpdateShortcuts = onUpdateShortcuts,
+                                onUploadAttachment = onUploadAttachment,
+                                onRemoveAttachment = onRemoveAttachment,
+                                auth = state.auth,
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
+                        }
+                    }
+                } else {
+                    when {
+                        state.selectedThreadId == null -> {
+                            ThreadListPane(
+                                state = state,
+                                onRefresh = onRefresh,
+                                onSearchChange = onSearchChange,
+                                onFilterChange = onFilterChange,
+                                onSelectThread = { onSelectThread(it) },
+                                onToggleStar = onToggleStar,
+                                onToggleArchive = handleToggleArchive,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        isNewSession -> {
+                            NewSessionPane(
+                                state = state,
+                                replyText = state.drafts[NEW_SESSION_THREAD_ID].orEmpty(),
+                                onReplyTextChange = { text -> onDraftChange(NEW_SESSION_THREAD_ID, text) },
+                                onLoadModels = onLoadModels,
+                                onCreateSession = onCreateSession,
+                                onUpdateShortcuts = onUpdateShortcuts,
+                                onUploadAttachment = onUploadAttachment,
+                                onRemoveAttachment = onRemoveAttachment,
+                                onBrowseWorkspaces = onBrowseWorkspaces,
+                                onUpsertWorkspace = onUpsertWorkspace,
+                                onToggleWorkspacePin = onToggleWorkspacePin,
+                                onRemoveWorkspace = onRemoveWorkspace,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        else -> {
+                            ThreadDetailPane(
+                                detail = state.selectedDetail,
+                                replyText = state.selectedDetail?.id?.let { state.drafts[it] }.orEmpty(),
+                                onReplyTextChange = { text -> state.selectedDetail?.id?.let { id -> onDraftChange(id, text) } },
+                                isLoading = state.isLoadingDetail,
+                                isSendingReply = state.isSendingReply,
+                                isCancelling = state.isCancelling,
+                                isRewinding = state.isRewinding,
+                                onToggleStar = onToggleStar,
+                                onToggleUnread = onToggleUnread,
+                                onToggleArchive = handleToggleArchive,
+                                onSendReply = onSendReply,
+                                onCancelRun = onCancelRun,
+                                onRewindMessage = onRewindMessage,
+                                onReload = onReloadThread,
+                                onNewSession = onOpenNewSession,
+                                shortcuts = state.settings.shortcuts,
+                                shortcutsPerRow = state.settings.shortcutsPerRow,
+                                pendingAttachments = state.pendingAttachmentsFor(state.selectedDetail?.id),
+                                isUploadingAttachment = state.isUploadingAttachment,
+                                onUpdateShortcuts = onUpdateShortcuts,
+                                onUploadAttachment = onUploadAttachment,
+                                onRemoveAttachment = onRemoveAttachment,
+                                auth = state.auth,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThreadListPane(
+    state: InboxUiState,
+    onRefresh: () -> Unit,
+    onSearchChange: (String) -> Unit,
+    onFilterChange: (InboxFilter) -> Unit,
+    onSelectThread: (String) -> Unit,
+    onToggleStar: (ThreadSummary) -> Unit,
+    onToggleArchive: (ThreadSummary) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val visibleThreads = remember(state.threads, state.searchQuery, state.filter) {
+        state.filteredThreads()
+    }
+
+    Column(modifier = modifier) {
+        OutlinedTextField(
+            value = state.searchQuery,
+            onValueChange = onSearchChange,
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = state.filter == InboxFilter.ALL,
+                onClick = { onFilterChange(InboxFilter.ALL) },
+                label = { Text(stringResource(R.string.filter_all)) }
+            )
+            FilterChip(
+                selected = state.filter == InboxFilter.UNREAD,
+                onClick = { onFilterChange(InboxFilter.UNREAD) },
+                label = { Text(stringResource(R.string.filter_unread)) }
+            )
+            FilterChip(
+                selected = state.filter == InboxFilter.STARRED,
+                onClick = { onFilterChange(InboxFilter.STARRED) },
+                label = { Text(stringResource(R.string.filter_starred)) }
+            )
+            FilterChip(
+                selected = state.filter == InboxFilter.ARCHIVED,
+                onClick = { onFilterChange(InboxFilter.ARCHIVED) },
+                label = { Text(stringResource(R.string.filter_archived)) }
+            )
+        }
+
+        HorizontalDivider()
+
+        PullToRefreshBox(
+            isRefreshing = state.isLoadingList,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            if (visibleThreads.isEmpty() && !state.isLoadingList) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.empty_inbox),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(visibleThreads, key = { "${it.id}_${it.archived}" }) { thread ->
+                    val targetSwipeValue = if (thread.archived) {
+                        SwipeToDismissBoxValue.EndToStart
+                    } else {
+                        SwipeToDismissBoxValue.StartToEnd
+                    }
+                    val dismissState = rememberSwipeToDismissBoxState(
+                        confirmValueChange = { value ->
+                            if (value == targetSwipeValue) {
+                                onToggleArchive(thread)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    )
+                    LaunchedEffect(thread.archived) {
+                        if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+                            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                        }
+                    }
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        enableDismissFromStartToEnd = !thread.archived,
+                        enableDismissFromEndToStart = thread.archived,
+                        backgroundContent = {
+                            val bgColor = if (thread.archived) {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            }
+                            val iconTint = if (thread.archived) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(bgColor)
+                                    .padding(horizontal = 20.dp),
+                                contentAlignment = if (thread.archived) Alignment.CenterEnd else Alignment.CenterStart
+                            ) {
+                                Icon(
+                                    imageVector = if (thread.archived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                    contentDescription = stringResource(if (thread.archived) R.string.unarchive else R.string.archive),
+                                    tint = iconTint
+                                )
+                            }
+                        }
+                    ) {
+                        Surface(color = MaterialTheme.colorScheme.surface) {
+                            ThreadListRow(
+                                thread = thread,
+                                isSelected = thread.id == state.selectedThreadId,
+                                showAvatar = state.settings.showThreadAvatars,
+                                snippetMaxLines = state.settings.snippetMaxLines,
+                                onClick = { onSelectThread(thread.id) },
+                                onToggleStar = { onToggleStar(thread) },
+                                onToggleArchive = { onToggleArchive(thread) }
+                            )
+                        }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun ThreadListRow(
+    thread: ThreadSummary,
+    isSelected: Boolean,
+    showAvatar: Boolean,
+    snippetMaxLines: Int,
+    onClick: () -> Unit,
+    onToggleStar: () -> Unit,
+    onToggleArchive: () -> Unit
+) {
+    val bgColor = if (isSelected) {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+    } else {
+        Color.Transparent
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        if (showAvatar) {
+            ThreadAvatar(
+                agent = thread.agent,
+                status = thread.status,
+                size = 40.dp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AgentBadge(agent = thread.agent)
+                if (!showAvatar) {
+                    StatusDot(status = thread.status)
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = formatShortTime(thread.updatedAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = thread.title.ifBlank { thread.id },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (thread.unread) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (thread.snippet.isNotBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = thread.snippet,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = snippetMaxLines,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onToggleStar, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = if (thread.starred) Icons.Default.Star else Icons.Default.StarBorder,
+                    contentDescription = stringResource(if (thread.starred) R.string.unstar else R.string.star),
+                    tint = if (thread.starred) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onToggleArchive, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = if (thread.archived) Icons.Default.Unarchive else Icons.Default.Archive,
+                    contentDescription = stringResource(if (thread.archived) R.string.unarchive else R.string.archive),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThreadDetailPane(
+    detail: ThreadDetail?,
+    replyText: String,
+    onReplyTextChange: (String) -> Unit,
+    isLoading: Boolean,
+    isSendingReply: Boolean,
+    isCancelling: Boolean,
+    isRewinding: Boolean,
+    onToggleStar: (ThreadSummary) -> Unit,
+    onToggleUnread: (ThreadSummary) -> Unit,
+    onToggleArchive: (ThreadSummary) -> Unit,
+    onSendReply: (String, Boolean) -> Unit,
+    onCancelRun: () -> Unit,
+    onRewindMessage: (messageId: String, inclusive: Boolean) -> Unit,
+    onReload: () -> Unit,
+    onNewSession: () -> Unit,
+    shortcuts: List<ReplyShortcut>,
+    shortcutsPerRow: Int,
+    pendingAttachments: List<UploadResponse>,
+    isUploadingAttachment: Boolean,
+    onUpdateShortcuts: (List<ReplyShortcut>) -> Unit,
+    onUploadAttachment: (Uri) -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    auth: AuthConfig?,
+    modifier: Modifier = Modifier
+) {
+    if (isLoading) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+    if (detail == null) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.select_thread_prompt),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
+
+    val summary = ThreadSummary(
+        id = detail.id,
+        agent = detail.agent,
+        externalId = detail.externalId,
+        title = detail.title,
+        snippet = detail.snippet,
+        status = detail.status,
+        workspace = detail.workspace,
+        updatedAt = detail.updatedAt,
+        unread = detail.unread,
+        starred = detail.starred,
+        archived = detail.archived,
+        labels = detail.labels,
+        messageCount = detail.messageCount
+    )
+
+    Column(modifier = modifier) {
+        Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AgentBadge(agent = detail.agent)
+                        StatusDot(status = detail.status)
+                        Text(
+                            text = statusLabel(detail.status),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = detail.title.ifBlank { detail.id },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                IconButton(onClick = onReload) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.reload_thread)
+                    )
+                }
+                IconButton(onClick = { onToggleStar(summary) }) {
+                    Icon(
+                        imageVector = if (detail.starred) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = stringResource(if (detail.starred) R.string.unstar else R.string.star),
+                        tint = if (detail.starred) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { onToggleUnread(summary) }) {
+                    Icon(
+                        imageVector = if (detail.unread) Icons.Default.MarkEmailRead else Icons.Default.MarkEmailUnread,
+                        contentDescription = stringResource(if (detail.unread) R.string.mark_read else R.string.mark_unread)
+                    )
+                }
+                IconButton(onClick = { onToggleArchive(summary) }) {
+                    Icon(
+                        imageVector = if (detail.archived) Icons.Default.Unarchive else Icons.Default.Archive,
+                        contentDescription = stringResource(if (detail.archived) R.string.unarchive else R.string.archive)
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider()
+
+        val listState = rememberLazyListState()
+        val isRunning = detail.status == "running"
+        val totalItems = detail.messages.size + if (isRunning) 1 else 0
+        val density = LocalDensity.current
+        val imeBottom = WindowInsets.ime.getBottom(density)
+        LaunchedEffect(detail.id, totalItems, imeBottom) {
+            if (totalItems > 0) {
+                listState.scrollToItem(totalItems - 1)
+            }
+        }
+
+        var rewindTarget by remember(detail.id) { mutableStateOf<ThreadMessage?>(null) }
+        val canRewind = detail.agent == "hermes"
+
+        rewindTarget?.let { target ->
+            val isUserMsg = target.role == "user"
+            AlertDialog(
+                onDismissRequest = { rewindTarget = null },
+                title = { Text(stringResource(R.string.rewind_confirm_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            if (isUserMsg) R.string.rewind_confirm_user else R.string.rewind_confirm_assistant
+                        )
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (isUserMsg) {
+                                onReplyTextChange(target.content)
+                            }
+                            onRewindMessage(target.id, isUserMsg)
+                            rewindTarget = null
+                        },
+                        enabled = !isRewinding
+                    ) {
+                        Text(stringResource(R.string.rewind_action))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { rewindTarget = null }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+            )
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(detail.messages, key = { it.id }) { msg ->
+                MessageItem(
+                    message = msg,
+                    auth = auth,
+                    onRewind = if (canRewind && (msg.role == "user" || msg.role == "assistant")) {
+                        { rewindTarget = msg }
+                    } else null
+                )
+            }
+            if (isRunning) {
+                item(key = "agent-working-indicator") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Text(
+                                    text = stringResource(R.string.agent_working),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider()
+
+        ChatInputBar(
+            threadId = detail.id,
+            replyText = replyText,
+            onReplyTextChange = onReplyTextChange,
+            placeholderResId = R.string.reply_hint,
+            isRunning = isRunning,
+            allowSendWhileRunning = detail.agent == "agy",
+            isSendingReply = isSendingReply,
+            isCancelling = isCancelling,
+            isRewinding = isRewinding,
+            onSendReply = onSendReply,
+            onCancelRun = onCancelRun,
+            onNewSession = onNewSession,
+            shortcuts = shortcuts,
+            shortcutsPerRow = shortcutsPerRow,
+            pendingAttachments = pendingAttachments,
+            isUploadingAttachment = isUploadingAttachment,
+            onUpdateShortcuts = onUpdateShortcuts,
+            onUploadAttachment = onUploadAttachment,
+            onRemoveAttachment = onRemoveAttachment
+        )
+    }
+}
+
+@Composable
+private fun MessageItem(
+    message: ThreadMessage,
+    auth: AuthConfig? = null,
+    onRewind: (() -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val onCopy = {
+        clipboardManager.setText(AnnotatedString(message.content))
+        Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+    }
+
+    when (message.role) {
+        "thinking" -> {
+            var expanded by remember(message.id) { mutableStateOf(false) }
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded = !expanded }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.thinking_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onCopy,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = stringResource(R.string.copy_message),
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                    AnimatedVisibility(visible = expanded) {
+                        RichMessageContent(
+                            content = message.content,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                        )
+                    }
+                }
+            }
+        }
+        "tool", "system" -> {
+            var expanded by remember(message.id) { mutableStateOf(false) }
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded = !expanded }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Build,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = message.toolName ?: stringResource(R.string.tool_output),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onCopy,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = stringResource(R.string.copy_message),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null
+                        )
+                    }
+                    AnimatedVisibility(visible = expanded) {
+                        RichMessageContent(
+                            content = message.content,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                        )
+                    }
+                }
+            }
+        }
+        "user" -> {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(0.85f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        // Parse message content to separate body text and attachment paths
+                        val (bodyText, attachmentPaths) = parseMessageAttachments(message.content)
+                        // Show RichMessageContent for body text if it's not blank
+                        if (bodyText.isNotBlank()) {
+                            RichMessageContent(
+                                content = bodyText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        // Show attachment view if there are attachments
+                        if (attachmentPaths.isNotEmpty()) {
+                            if (bodyText.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+                            MessageAttachmentsView(attachmentPaths = attachmentPaths, auth = auth)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (onRewind != null) {
+                                IconButton(
+                                    onClick = onRewind,
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.History,
+                                        contentDescription = stringResource(R.string.rewind_here),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            IconButton(
+                                onClick = onCopy,
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = stringResource(R.string.copy_message),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        else -> {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(0.92f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        // Parse message content to separate body text and attachment paths
+                        val (bodyText, attachmentPaths) = parseMessageAttachments(message.content)
+                        // Show RichMessageContent for body text if it's not blank
+                        if (bodyText.isNotBlank()) {
+                            RichMessageContent(
+                                content = bodyText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        // Show attachment view if there are attachments
+                        if (attachmentPaths.isNotEmpty()) {
+                            if (bodyText.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+                            MessageAttachmentsView(attachmentPaths = attachmentPaths, auth = auth)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (onRewind != null) {
+                                IconButton(
+                                    onClick = onRewind,
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.History,
+                                        contentDescription = stringResource(R.string.rewind_here),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            IconButton(
+                                onClick = onCopy,
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = stringResource(R.string.copy_message),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private sealed interface MessageBlock {
+    data class Text(val content: String) : MessageBlock
+    data class Code(val language: String, val code: String) : MessageBlock
+    data class Table(val headers: List<String>, val rows: List<List<String>>) : MessageBlock
+}
+
+private val CODE_BLOCK_REGEX = Pattern.compile("```([a-zA-Z0-9_+-]*)\\r?\\n([\\s\\S]*?)```")
+
+private fun isTableDelimiter(line: String): Boolean {
+    val trimmed = line.trim()
+    if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return false
+    val inner = trimmed.removeSurrounding("|")
+    val cells = inner.split('|').filter { it.isNotEmpty() }
+    if (cells.isEmpty()) return false
+    return cells.all { cell ->
+        val c = cell.trim()
+        c.isNotEmpty() && c.all { it == '-' || it == ':' || it == ' ' } && c.contains('-')
+    }
+}
+
+private fun parseTableRow(line: String): List<String> {
+    val trimmed = line.trim()
+    val inner = trimmed.removeSurrounding("|")
+    return inner.split('|').map { it.trim() }
+}
+
+private fun extractTablesAndText(text: String): List<MessageBlock> {
+    val lines = text.lines()
+    val result = mutableListOf<MessageBlock>()
+    val currentTextLines = mutableListOf<String>()
+
+    var i = 0
+    while (i < lines.size) {
+        val line = lines[i].trim()
+        if (line.startsWith("|") && line.endsWith("|") && i + 1 < lines.size && isTableDelimiter(lines[i + 1])) {
+            val headerCells = parseTableRow(line)
+            i += 2 // skip header and delimiter
+            val dataRows = mutableListOf<List<String>>()
+            while (i < lines.size) {
+                val dataLine = lines[i].trim()
+                if (dataLine.startsWith("|") && dataLine.endsWith("|")) {
+                    dataRows.add(parseTableRow(dataLine))
+                    i++
+                } else {
+                    break
+                }
+            }
+
+            if (currentTextLines.isNotEmpty()) {
+                val t = currentTextLines.joinToString("\n").trim()
+                if (t.isNotEmpty()) {
+                    result.add(MessageBlock.Text(t))
+                }
+                currentTextLines.clear()
+            }
+
+            result.add(MessageBlock.Table(headerCells, dataRows))
+        } else {
+            currentTextLines.add(lines[i])
+            i++
+        }
+    }
+
+    if (currentTextLines.isNotEmpty()) {
+        val t = currentTextLines.joinToString("\n").trim()
+        if (t.isNotEmpty()) {
+            result.add(MessageBlock.Text(t))
+        }
+    }
+
+    return result
+}
+
+private fun parseMessageBlocks(content: String): List<MessageBlock> {
+    val blocks = mutableListOf<MessageBlock>()
+    val matcher = CODE_BLOCK_REGEX.matcher(content)
+    var lastIndex = 0
+    while (matcher.find()) {
+        val start = matcher.start()
+        val end = matcher.end()
+        if (start > lastIndex) {
+            val textPart = content.substring(lastIndex, start)
+            if (textPart.isNotEmpty()) {
+                blocks.addAll(extractTablesAndText(textPart))
+            }
+        }
+        val lang = matcher.group(1).orEmpty().trim().lowercase()
+        val code = matcher.group(2).orEmpty().trimEnd('\n')
+        blocks.add(MessageBlock.Code(lang, code))
+        lastIndex = end
+    }
+    if (lastIndex < content.length) {
+        val textPart = content.substring(lastIndex)
+        if (textPart.isNotEmpty()) {
+            blocks.addAll(extractTablesAndText(textPart))
+        }
+    }
+    return if (blocks.isEmpty()) listOf(MessageBlock.Text(content)) else blocks
+}
+
+@Composable
+private fun RichMessageContent(
+    content: String,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = Color.Unspecified,
+    modifier: Modifier = Modifier
+) {
+    val blocks = remember(content) { parseMessageBlocks(content) }
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        blocks.forEach { block ->
+            when (block) {
+                is MessageBlock.Text -> {
+                    SelectionContainer {
+                        LinkedText(
+                            text = block.content,
+                            style = style,
+                            color = color
+                        )
+                    }
+                }
+                is MessageBlock.Code -> {
+                    CodeBlockView(
+                        language = block.language,
+                        code = block.code
+                    )
+                }
+                is MessageBlock.Table -> {
+                    TableView(table = block)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TableView(
+    table: MessageBlock.Table,
+    modifier: Modifier = Modifier
+) {
+    if (table.headers.isEmpty() && table.rows.isEmpty()) return
+
+    val columnCount = maxOf(table.headers.size, table.rows.maxOfOrNull { it.size } ?: 0)
+    if (columnCount == 0) return
+
+    val minCellWidth = 100.dp
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+    ) {
+        Column(modifier = Modifier.padding(1.dp)) {
+            // ヘッダー行
+            if (table.headers.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (c in 0 until columnCount) {
+                        val headerText = table.headers.getOrElse(c) { "" }
+                        Box(
+                            modifier = Modifier
+                                .widthIn(min = minCellWidth)
+                                .padding(horizontal = 10.dp)
+                        ) {
+                            Text(
+                                text = headerText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider()
+            }
+
+            // 各データ行
+            table.rows.forEachIndexed { rowIndex, row ->
+                val rowBg = if (rowIndex % 2 == 1) {
+                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.35f)
+                } else {
+                    Color.Transparent
+                }
+                Row(
+                    modifier = Modifier
+                        .background(rowBg)
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (c in 0 until columnCount) {
+                        val cellText = row.getOrElse(c) { "" }
+                        Box(
+                            modifier = Modifier
+                                .widthIn(min = minCellWidth)
+                                .padding(horizontal = 10.dp)
+                        ) {
+                            SelectionContainer {
+                                LinkedText(
+                                    text = cellText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+                if (rowIndex < table.rows.size - 1) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CodeBlockView(
+    language: String,
+    code: String,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val langLabel = if (language.isNotBlank()) language.uppercase() else "CODE"
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Text(
+                        text = langLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        clipboardManager.setText(AnnotatedString(code))
+                        Toast.makeText(context, R.string.code_copied, Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = stringResource(R.string.copy_code),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(10.dp)
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val URL_REGEX = Pattern.compile("https?://[^\\s<>\"'`\\u3000\\u3001\\u3002\\uff09\\uff3d\\u300d\\u300f]+")
+
+private fun trimTrailingUrlNoise(rawUrl: String): String {
+    var url = rawUrl
+    val trailingChars = setOf('.', ',', ';', ':', '!', '?', '*', '_', '~', '\'', '"', '`', '>', ']')
+    while (url.isNotEmpty()) {
+        val last = url.last()
+        if (last in trailingChars) {
+            url = url.dropLast(1)
+        } else if (last == ')' && url.count { it == ')' } > url.count { it == '(' }) {
+            url = url.dropLast(1)
+        } else {
+            break
+        }
+    }
+    return url
+}
+
+@Composable
+private fun LinkedText(
+    text: String,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = Color.Unspecified,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val linkColor = MaterialTheme.colorScheme.primary
+    val annotatedString = remember(text, linkColor, context) {
+        val linkStyle = TextLinkStyles(
+            style = SpanStyle(
+                color = linkColor,
+                textDecoration = TextDecoration.Underline
+            )
+        )
+        buildAnnotatedString {
+            val matcher = URL_REGEX.matcher(text)
+            var lastIndex = 0
+            while (matcher.find()) {
+                val start = matcher.start()
+                val rawUrl = text.substring(start, matcher.end())
+                val url = trimTrailingUrlNoise(rawUrl)
+                val end = start + url.length
+                if (url.length <= "https://".length) {
+                    continue
+                }
+                if (start > lastIndex) {
+                    append(text.substring(lastIndex, start))
+                }
+                val targetUrl = url
+                withLink(
+                    LinkAnnotation.Url(
+                        url = targetUrl,
+                        styles = linkStyle,
+                        linkInteractionListener = {
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                                    addCategory(Intent.CATEGORY_BROWSABLE)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }.onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    "Cannot open URL: ${err.message ?: targetUrl}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    )
+                ) {
+                    append(targetUrl)
+                }
+                lastIndex = end
+            }
+            if (lastIndex < text.length) {
+                append(text.substring(lastIndex))
+            }
+        }
+    }
+
+    Text(
+        text = annotatedString,
+        style = style,
+        color = color,
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun AgentBadge(agent: String) {
+    val bg = when (agent) {
+        "agy" -> Color(0xFF1E88E5)
+        "hermes" -> Color(0xFF8E24AA)
+        "codex" -> Color(0xFF2E7D32)
+        "claude_code" -> Color(0xFFD84315)
+        else -> MaterialTheme.colorScheme.secondary
+    }
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(6.dp)
+    ) {
+        Text(
+            text = agent,
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun StatusDot(status: String) {
+    val color = when (status) {
+        "running" -> Color(0xFF2E7D32)
+        "waiting_input" -> Color(0xFFEF6C00)
+        "error" -> Color(0xFFC62828)
+        else -> Color(0xFF9E9E9E)
+    }
+    Box(
+        modifier = Modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(color)
+    )
+}
+
+@Composable
+private fun statusLabel(status: String): String = when (status) {
+    "running" -> stringResource(R.string.status_running)
+    "waiting_input" -> stringResource(R.string.status_waiting)
+    "error" -> stringResource(R.string.status_error)
+    else -> stringResource(R.string.status_idle)
+}
+
+private val shortTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+
+private fun formatShortTime(iso: String): String {
+    if (iso.isBlank()) return ""
+    val instant = runCatching { OffsetDateTime.parse(iso).toInstant() }
+        .recoverCatching { Instant.parse(iso) }
+        .getOrNull()
+    if (instant != null) {
+        return instant.atZone(ZoneId.systemDefault()).format(shortTimeFormatter)
+    }
+    return if (iso.length >= 16) iso.substring(5, 16).replace("T", " ") else iso
+}

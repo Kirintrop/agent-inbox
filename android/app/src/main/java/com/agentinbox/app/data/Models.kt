@@ -1,0 +1,323 @@
+package com.agentinbox.app.data
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
+
+@Serializable
+@SerialName("ThreadSummary")
+data class ThreadSummary(
+    val id: String,
+    val agent: String,
+    @SerialName("external_id")
+    val externalId: String,
+    val title: String,
+    val snippet: String,
+    val status: String,
+    val workspace: String,
+    @SerialName("updated_at")
+    val updatedAt: String,
+    val unread: Boolean,
+    val starred: Boolean,
+    val archived: Boolean,
+    val labels: List<String> = emptyList(),
+    @SerialName("message_count")
+    val messageCount: Int = 0
+)
+
+@Serializable
+@SerialName("ThreadMessage")
+data class ThreadMessage(
+    val id: String,
+    val role: String,
+    val content: String,
+    @SerialName("tool_name")
+    val toolName: String? = null,
+    val timestamp: String
+)
+
+@Serializable
+@SerialName("ThreadDetail")
+data class ThreadDetail(
+    val id: String,
+    val agent: String,
+    @SerialName("external_id")
+    val externalId: String,
+    val title: String,
+    val snippet: String,
+    val status: String,
+    val workspace: String,
+    @SerialName("updated_at")
+    val updatedAt: String,
+    val unread: Boolean,
+    val starred: Boolean,
+    val archived: Boolean,
+    val labels: List<String> = emptyList(),
+    @SerialName("message_count")
+    val messageCount: Int = 0,
+    val messages: List<ThreadMessage> = emptyList()
+)
+
+@Serializable
+@SerialName("ThreadListResponse")
+data class ThreadListResponse(
+    val items: List<ThreadSummary>,
+    val total: Int,
+    val limit: Int,
+    val offset: Int
+)
+
+@Serializable
+@SerialName("ThreadStatePatch")
+data class ThreadStatePatch(
+    val unread: Boolean? = null,
+    val starred: Boolean? = null,
+    val archived: Boolean? = null,
+    val labels: List<String>? = null
+)
+
+@Serializable
+@SerialName("PairExchangeRequest")
+data class PairExchangeRequest(
+    @SerialName("pair_token")
+    val pairToken: String,
+    @SerialName("device_name")
+    val deviceName: String = "Android"
+)
+
+@Serializable
+@SerialName("PairExchangeResponse")
+data class PairExchangeResponse(
+    @SerialName("access_token")
+    val accessToken: String,
+    @SerialName("token_type")
+    val tokenType: String = "bearer",
+    @SerialName("expires_at")
+    val expiresAt: String
+)
+
+@Serializable
+@SerialName("QrPairPayload")
+data class QrPairPayload(
+    val v: Int = 1,
+    val host: String,
+    val token: String
+)
+
+@Serializable
+@SerialName("ThreadReplyRequest")
+data class ThreadReplyRequest(
+    val message: String
+)
+
+@Serializable
+@SerialName("ThreadReplyResponse")
+data class ThreadReplyResponse(
+    @SerialName("thread_id")
+    val threadId: String,
+    val status: String,
+    val pid: Int,
+    @SerialName("queued_at")
+    val queuedAt: String
+)
+
+@Serializable
+@SerialName("ModelOption")
+data class ModelOption(
+    val id: String,
+    val label: String,
+    @SerialName("default_context_length")
+    val defaultContextLength: Int? = null,
+    @SerialName("max_context_length")
+    val maxContextLength: Int? = null,
+    @SerialName("context_options")
+    val contextOptions: List<Int> = emptyList(),
+    @SerialName("default_reasoning")
+    val defaultReasoning: String? = null,
+    @SerialName("reasoning_options")
+    val reasoningOptions: List<String> = emptyList()
+)
+
+@Serializable
+@SerialName("AgentModelsResponse")
+data class AgentModelsResponse(
+    val agent: String,
+    val models: List<ModelOption> = emptyList()
+)
+
+@Serializable
+@SerialName("ThreadCreateRequest")
+data class ThreadCreateRequest(
+    val agent: String,
+    val prompt: String,
+    val workspace: String? = null,
+    val model: String? = null,
+    @SerialName("context_length")
+    val contextLength: Int? = null,
+    @SerialName("reasoning_effort")
+    val reasoningEffort: String? = null
+)
+
+@Serializable
+@SerialName("ThreadCreateResponse")
+data class ThreadCreateResponse(
+    val agent: String,
+    val status: String,
+    val pid: Int,
+    @SerialName("queued_at")
+    val queuedAt: String
+)
+
+@Serializable
+@SerialName("ThreadCancelResponse")
+data class ThreadCancelResponse(
+    @SerialName("thread_id")
+    val threadId: String,
+    val cancelled: Boolean,
+    val status: String
+)
+
+@Serializable
+@SerialName("ThreadRewindRequest")
+data class ThreadRewindRequest(
+    @SerialName("message_id")
+    val messageId: String,
+    val inclusive: Boolean = false
+)
+
+@Serializable
+@SerialName("ThreadRewindResponse")
+data class ThreadRewindResponse(
+    @SerialName("thread_id")
+    val threadId: String,
+    @SerialName("message_id")
+    val messageId: String,
+    @SerialName("removed_count")
+    val removedCount: Int = 0
+)
+
+@Serializable
+@SerialName("UploadResponse")
+data class UploadResponse(
+    val path: String,
+    val filename: String,
+    @SerialName("mime_type")
+    val mimeType: String = "application/octet-stream",
+    val size: Int = 0
+)
+
+@Serializable
+enum class ShortcutActionType {
+    INPUT_TEXT,
+    SEND_TEXT
+}
+
+@Serializable
+data class ReplyShortcut(
+    val id: String,
+    val label: String,
+    val text: String,
+    val action: ShortcutActionType = ShortcutActionType.INPUT_TEXT
+)
+
+fun defaultReplyShortcuts(): List<ReplyShortcut> = listOf(
+    ReplyShortcut(id = "default-1", label = "1", text = "1", action = ShortcutActionType.INPUT_TEXT),
+    ReplyShortcut(id = "default-2", label = "2", text = "2", action = ShortcutActionType.INPUT_TEXT),
+    ReplyShortcut(id = "default-3", label = "3", text = "3", action = ShortcutActionType.INPUT_TEXT),
+    ReplyShortcut(id = "default-4", label = "4", text = "4", action = ShortcutActionType.INPUT_TEXT),
+    ReplyShortcut(id = "default-5", label = "5", text = "5", action = ShortcutActionType.INPUT_TEXT),
+    ReplyShortcut(id = "default-6", label = "6", text = "6", action = ShortcutActionType.INPUT_TEXT)
+)
+
+@Serializable
+@SerialName("WorkspaceBrowseEntry")
+data class WorkspaceBrowseEntry(
+    val name: String,
+    val path: String
+)
+
+@Serializable
+@SerialName("WorkspaceBrowseResponse")
+data class WorkspaceBrowseResponse(
+    @SerialName("current_path")
+    val currentPath: String,
+    @SerialName("current_label")
+    val currentLabel: String,
+    @SerialName("parent_path")
+    val parentPath: String? = null,
+    @SerialName("home_path")
+    val homePath: String = "",
+    val directories: List<WorkspaceBrowseEntry> = emptyList()
+)
+
+@Serializable
+data class SavedWorkspace(
+    val path: String,
+    val alias: String = "",
+    val pinned: Boolean = false,
+    val lastUsedAt: Long = 0L
+) {
+    fun shortPath(homePath: String = ""): String {
+        val cleanPath = path.trimEnd('/')
+        val cleanHome = homePath.trimEnd('/')
+        if (cleanPath.isEmpty()) return "~ (Home)"
+        if (cleanHome.isNotEmpty()) {
+            if (cleanPath == cleanHome) return "~ (Home)"
+            if (cleanPath.startsWith("$cleanHome/")) {
+                return "~/${cleanPath.removePrefix("$cleanHome/")}"
+            }
+        }
+        return path
+    }
+
+    fun displayTitle(homePath: String = ""): String {
+        val name = alias.trim()
+        return if (name.isNotEmpty()) name else shortPath(homePath)
+    }
+}
+
+@Serializable
+data class SyncedWorkspace(
+    val path: String,
+    val alias: String = "",
+    val pinned: Boolean = false,
+    @SerialName("last_used_at")
+    val lastUsedAt: Long = 0L
+) {
+    fun toSavedWorkspace(): SavedWorkspace = SavedWorkspace(
+        path = path,
+        alias = alias,
+        pinned = pinned,
+        lastUsedAt = lastUsedAt
+    )
+}
+
+fun SavedWorkspace.toSyncedWorkspace(): SyncedWorkspace = SyncedWorkspace(
+    path = path,
+    alias = alias,
+    pinned = pinned,
+    lastUsedAt = lastUsedAt
+)
+
+@Serializable
+data class UserPreferencesPayload(
+    @SerialName("default_agent")
+    val defaultAgent: String = "agy",
+    @SerialName("default_workspace")
+    val defaultWorkspace: String = "",
+    @SerialName("saved_workspaces")
+    val savedWorkspaces: List<SyncedWorkspace> = emptyList(),
+    val shortcuts: List<ReplyShortcut>? = null
+)
+
+@Serializable
+data class UserPreferencesResponse(
+    @SerialName("default_agent")
+    val defaultAgent: String = "agy",
+    @SerialName("default_workspace")
+    val defaultWorkspace: String = "",
+    @SerialName("saved_workspaces")
+    val savedWorkspaces: List<SyncedWorkspace> = emptyList(),
+    val shortcuts: List<ReplyShortcut>? = null,
+    @SerialName("updated_at")
+    val updatedAt: Double? = null
+)

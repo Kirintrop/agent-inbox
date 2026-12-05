@@ -1,0 +1,56 @@
+title = "Agent Inbox Secret and Environment Leak Guard"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore virtualenv, build caches, binary assets, and safe test fixtures"
+paths = [
+    '''\.venv/''',
+    '''android/\.gradle/''',
+    '''android/\.kotlin/''',
+    '''android/app/build/''',
+    '''\.pytest_cache/''',
+    '''__pycache__/''',
+    '''bridge_state\.db$''',
+    '''\.apk$''',
+    '''\.jar$''',
+    '''\.png$''',
+    '''\.webp$''',
+    '''\.learnings/''',
+]
+
+[[rules]]
+id = "hardcoded-home-path"
+description = "Hardcoded local user home directory path"
+regex = '''(/home/[a-zA-Z0-9._-]+|/Users/[a-zA-Z0-9._-]+)'''
+[[rules.allowlists]]
+regexes = [
+    '''/home/testuser''',
+    '''/home/user''',
+    '''/Users/testuser''',
+]
+
+[[rules]]
+id = "personal-email-address"
+description = "Potential personal email address"
+regex = '''(?i)[a-zA-Z0-9._%+-]+@(gmail|yahoo|icloud|outlook|hotmail|protonmail|proton)\.[a-z]{2,}'''
+
+[[rules]]
+id = "private-lan-ip"
+description = "Hardcoded private LAN IPv4 address"
+regex = '''\b192\.168\.\d{1,3}\.\d{1,3}\b'''
+
+[[rules]]
+id = "tailscale-magicdns-domain"
+description = "Hardcoded Tailscale MagicDNS domain"
+regex = '''[a-zA-Z0-9-]+\.ts\.net\b'''
+
+[[rules]]
+id = "tailscale-ipv4-address"
+description = "Hardcoded Tailscale CGNAT IPv4 address"
+regex = '''\\b100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.\\d{1,3}\\.\\d{1,3}\\b'''
+[[rules.allowlists]]
+regexes = [
+    '''100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.\\d{1,3}\\.\\d{1,3}''',
+]

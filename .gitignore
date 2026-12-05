@@ -1,0 +1,67 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Distribution / packaging
+.PKG-INFO
+*.egg-info
+
+# Django stuff:
+*.egg
+
+# PyInstaller
+#  Unless you need to distribute a PyInstaller executable, 
+#  you can safely ignore this section.  
+#  See https://github.com/pyinstaller/pyinstaller/issues/2743
+#  for details.
+*.manifest
+*.spec
+
+# Installer stuff:
+*.egg
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+
+# CMake
+cmake-build-debug/
+cmake-build-release/
+
+# pyenv
+.pyenv
+
+# PEP 585 (Python 3.8+)
+*.pyi
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.tmp
+
+# Android
+android/.gradle/
+android/build/
+android/local.properties
+*.keystore
+*.jks
+
+# Environment
+.env
+*.db
+*.sqlite
+
+bridge/.venv/
+
+android/app/build/
+
+# agent/tooling noise
+.learnings/
+test_brain/
+android/.kotlin/

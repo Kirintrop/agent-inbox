@@ -1,0 +1,222 @@
+package com.agentinbox.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+
+val Context.agentInboxDataStore: DataStore<Preferences> by preferencesDataStore(name = "agent_inbox_prefs")
+
+data class AuthConfig(val baseUrl: String, val accessToken: String)
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val showThreadAvatars: Boolean = true,
+    val snippetMaxLines: Int = 2,
+    val defaultAgent: String = "agy",
+    val defaultWorkspace: String = "",
+    val shortcuts: List<ReplyShortcut> = defaultReplyShortcuts(),
+    val shortcutsPerRow: Int = 6,
+    val savedWorkspaces: List<SavedWorkspace> = emptyList()
+)
+
+class AppStore(private val context: Context) {
+    private val dataStore = context.agentInboxDataStore
+    private val json = Json { ignoreUnknownKeys = true }
+
+    companion object {
+        private val KEY_BASE_URL = stringPreferencesKey("base_url")
+        private val KEY_ACCESS_TOKEN = stringPreferencesKey("access_token")
+        private val KEY_CACHED_THREADS = stringPreferencesKey("cached_threads_json")
+        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_SHOW_THREAD_AVATARS = booleanPreferencesKey("show_thread_avatars")
+        private val KEY_SNIPPET_MAX_LINES = intPreferencesKey("snippet_max_lines")
+        private val KEY_DEFAULT_AGENT = stringPreferencesKey("default_agent")
+        private val KEY_DEFAULT_WORKSPACE = stringPreferencesKey("default_workspace")
+        private val KEY_REPLY_SHORTCUTS = stringPreferencesKey("reply_shortcuts_json")
+        private val KEY_SHORTCUTS_PER_ROW = intPreferencesKey("shortcuts_per_row")
+        private val KEY_THREAD_DRAFTS = stringPreferencesKey("thread_drafts_json")
+        private val KEY_SAVED_WORKSPACES = stringPreferencesKey("saved_workspaces_json")
+    }
+
+    val authFlow: Flow<AuthConfig?> = dataStore.data.map { prefs ->
+        val baseUrl = prefs[KEY_BASE_URL]?.trim().orEmpty()
+        val accessToken = prefs[KEY_ACCESS_TOKEN]?.trim().orEmpty()
+        if (baseUrl.isNotEmpty() && accessToken.isNotEmpty()) {
+            AuthConfig(baseUrl = baseUrl, accessToken = accessToken)
+        } else {
+            null
+        }
+    }
+
+    val savedBaseUrlFlow: Flow<String> = dataStore.data.map { prefs ->
+        prefs[KEY_BASE_URL].orEmpty()
+    }
+
+    val cachedThreadsFlow: Flow<List<ThreadSummary>> = dataStore.data.map { prefs ->
+        val raw = prefs[KEY_CACHED_THREADS] ?: return@map emptyList()
+        runCatching {
+            json.decodeFromString(ListSerializer(ThreadSummary.serializer()), raw)
+        }.getOrDefault(emptyList())
+    }
+
+    val appSettingsFlow: Flow<AppSettings> = dataStore.data.map { prefs ->
+        val mode = runCatching {
+            ThemeMode.valueOf(prefs[KEY_THEME_MODE] ?: ThemeMode.SYSTEM.name)
+        }.getOrDefault(ThemeMode.SYSTEM)
+        val showAvatars = prefs[KEY_SHOW_THREAD_AVATARS] ?: true
+        val snippetLines = (prefs[KEY_SNIPPET_MAX_LINES] ?: 2).coerceIn(1, 3)
+        val agent = prefs[KEY_DEFAULT_AGENT]?.takeIf { it == "agy" || it == "hermes" } ?: "agy"
+        val workspace = prefs[KEY_DEFAULT_WORKSPACE].orEmpty()
+        val shortcutsRaw = prefs[KEY_REPLY_SHORTCUTS]
+        val shortcuts = if (shortcutsRaw.isNullOrBlank()) {
+            defaultReplyShortcuts()
+        } else {
+            runCatching {
+                json.decodeFromString(ListSerializer(ReplyShortcut.serializer()), shortcutsRaw)
+            }.getOrDefault(defaultReplyShortcuts())
+        }
+        val perRow = (prefs[KEY_SHORTCUTS_PER_ROW] ?: 6).coerceIn(2, 8)
+        val savedWorkspacesRaw = prefs[KEY_SAVED_WORKSPACES]
+        val savedWorkspaces = if (savedWorkspacesRaw.isNullOrBlank()) {
+            emptyList()
+        } else {
+            runCatching {
+                json.decodeFromString(ListSerializer(SavedWorkspace.serializer()), savedWorkspacesRaw)
+            }.getOrDefault(emptyList())
+        }
+        AppSettings(
+            themeMode = mode,
+            showThreadAvatars = showAvatars,
+            snippetMaxLines = snippetLines,
+            defaultAgent = agent,
+            defaultWorkspace = workspace,
+            shortcuts = shortcuts,
+            shortcutsPerRow = perRow,
+            savedWorkspaces = savedWorkspaces
+        )
+    }
+
+    suspend fun saveAuth(baseUrl: String, accessToken: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_BASE_URL] = baseUrl.trim()
+            prefs[KEY_ACCESS_TOKEN] = accessToken.trim()
+        }
+    }
+
+    suspend fun clearAuth() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_ACCESS_TOKEN)
+        }
+    }
+
+    suspend fun saveCachedThreads(threads: List<ThreadSummary>) {
+        val encoded = json.encodeToString(ListSerializer(ThreadSummary.serializer()), threads)
+        dataStore.edit { prefs ->
+            prefs[KEY_CACHED_THREADS] = encoded
+        }
+    }
+
+    suspend fun saveThemeMode(mode: ThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun saveShowThreadAvatars(show: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SHOW_THREAD_AVATARS] = show
+        }
+    }
+
+    suspend fun saveSnippetMaxLines(lines: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SNIPPET_MAX_LINES] = lines.coerceIn(1, 3)
+        }
+    }
+
+    suspend fun saveDefaultAgent(agent: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_AGENT] = if (agent == "hermes") "hermes" else "agy"
+        }
+    }
+
+    suspend fun saveDefaultWorkspace(workspace: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_WORKSPACE] = workspace.trim()
+        }
+    }
+
+    suspend fun saveReplyShortcuts(shortcuts: List<ReplyShortcut>) {
+        val encoded = json.encodeToString(ListSerializer(ReplyShortcut.serializer()), shortcuts)
+        dataStore.edit { prefs ->
+            prefs[KEY_REPLY_SHORTCUTS] = encoded
+        }
+    }
+
+    suspend fun saveShortcutsPerRow(columns: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SHORTCUTS_PER_ROW] = columns.coerceIn(2, 8)
+        }
+    }
+
+    suspend fun saveWorkspaces(workspaces: List<SavedWorkspace>) {
+        val encoded = json.encodeToString(ListSerializer(SavedWorkspace.serializer()), workspaces)
+        dataStore.edit { prefs ->
+            prefs[KEY_SAVED_WORKSPACES] = encoded
+        }
+    }
+
+    val draftsFlow: Flow<Map<String, String>> = dataStore.data.map { prefs ->
+        val raw = prefs[KEY_THREAD_DRAFTS] ?: return@map emptyMap()
+        runCatching {
+            json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), raw)
+        }.getOrDefault(emptyMap())
+    }
+
+    suspend fun saveDrafts(drafts: Map<String, String>) {
+        val encoded = json.encodeToString(MapSerializer(String.serializer(), String.serializer()), drafts)
+        dataStore.edit { prefs ->
+            prefs[KEY_THREAD_DRAFTS] = encoded
+        }
+    }
+
+    suspend fun getCachedThreadsOnce(): List<ThreadSummary> = cachedThreadsFlow.first()
+
+    suspend fun getAuthOnce(): AuthConfig? = authFlow.first()
+
+    suspend fun getAppSettingsOnce(): AppSettings = appSettingsFlow.first()
+
+    suspend fun applySyncedPreferences(
+        defaultAgent: String,
+        defaultWorkspace: String,
+        savedWorkspaces: List<SavedWorkspace>,
+        shortcuts: List<ReplyShortcut>?
+    ) {
+        val encodedWorkspaces = json.encodeToString(ListSerializer(SavedWorkspace.serializer()), savedWorkspaces)
+        val encodedShortcuts = shortcuts?.let {
+            json.encodeToString(ListSerializer(ReplyShortcut.serializer()), it)
+        }
+        dataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_AGENT] = if (defaultAgent == "hermes") "hermes" else "agy"
+            prefs[KEY_DEFAULT_WORKSPACE] = defaultWorkspace.trim()
+            prefs[KEY_SAVED_WORKSPACES] = encodedWorkspaces
+            if (encodedShortcuts != null) {
+                prefs[KEY_REPLY_SHORTCUTS] = encodedShortcuts
+            }
+        }
+    }
+}

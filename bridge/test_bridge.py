@@ -1,0 +1,426 @@
+import json
+import os
+import sqlite3
+import sys
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from main import app
+
+
+@pytest.fixture(scope="function")
+def client(tmp_path, monkeypatch):
+    hermes_db = tmp_path / "hermes_state.db"
+    agy_db = tmp_path / "agy_summaries.db"
+    brain_dir = tmp_path / "brain"
+    state_db = tmp_path / "bridge_state.db"
+
+    # Seed Hermes DB
+    hcon = sqlite3.connect(str(hermes_db))
+    hcon.execute(
+        """
+        CREATE TABLE sessions (
+            id TEXT PRIMARY KEY,
+            display_name TEXT,
+            title TEXT,
+            cwd TEXT,
+            last_activity_at REAL,
+            started_at REAL,
+            last_read_at REAL,
+            message_count INTEGER,
+            ended_at REAL,
+            archived INTEGER,
+            pinned INTEGER,
+            hidden INTEGER,
+            last_activity_description TEXT
+        )
+        """
+    )
+    hcon.execute(
+        """
+        CREATE TABLE messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT,
+            role TEXT,
+            content TEXT,
+            tool_name TEXT,
+            timestamp REAL,
+            active INTEGER
+        )
+        """
+    )
+    now = time.time() - 600
+    hcon.execute(
+        "INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("h1", None, "Hermes Task", "/home/testuser", now, now - 10, None, 2, now, 0, 0, 0, "Done"),
+    )
+    hcon.execute(
+        "INSERT INTO messages (session_id, role, content, tool_name, timestamp, active) VALUES (?, ?, ?, ?, ?, ?)",
+        ("h1", "user", "Check server", None, now - 5, 1),
+    )
+    hcon.execute(
+        "INSERT INTO messages (session_id, role, content, tool_name, timestamp, active) VALUES (?, ?, ?, ?, ?, ?)",
+        ("h1", "assistant", "Server is OK", None, now, 1),
+    )
+    hcon.commit()
+    hcon.close()
+
+    # Seed Agy DB
+    acon = sqlite3.connect(str(agy_db))
+    acon.execute(
+        """
+        CREATE TABLE conversation_summaries (
+            conversation_id TEXT PRIMARY KEY,
+            title TEXT,
+            preview TEXT,
+            step_count INTEGER,
+            last_modified_time TEXT,
+            status TEXT,
+            not_fully_idle INTEGER,
+            workspace_uris TEXT,
+            parent_conversation_id TEXT
+        )
+        """
+    )
+    acon.execute(
+        "INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            "a1",
+            "Agy Build App",
+            "Let's build Agent Inbox",
+            4,
+            "2026-11-27 04:00:00+00:00",
+            "CASCADE_RUN_STATUS_IDLE",
+            0,
+            '["file:///home/testuser/workspace/agent-inbox"]',
+            "",
+        ),
+    )
+    acon.commit()
+    acon.close()
+
+    # Seed Agy transcript
+    tpath = brain_dir / "a1" / ".system_generated" / "logs" / "transcript.jsonl"
+    tpath.parent.mkdir(parents=True, exist_ok=True)
+    tpath.write_text(
+        json.dumps({"step_index": 0, "type": "USER_INPUT", "created_at": "2026-11-27T04:00:00Z", "content": "<USER_REQUEST>\nHello Agy\n</USER_REQUEST>"})
+        + "\n"
+        + json.dumps({"step_index": 1, "type": "PLANNER_RESPONSE", "created_at": "2026-11-27T04:00:05Z", "response": "Hi there!", "tool_calls": [{"name": "run_command"}]})
+        + "\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("HERMES_STATE_DB", str(hermes_db))
+    monkeypatch.setenv("AGY_SUMMARIES_DB", str(agy_db))
+    monkeypatch.setenv("AGY_BRAIN_DIR", str(brain_dir))
+    monkeypatch.setenv("AGENT_INBOX_STATE_DB", str(state_db))
+
+    return TestClient(app)
+
+
+def _get_auth_headers(client: TestClient) -> dict:
+    r1 = client.post("/api/v1/pair/create")
+    assert r1.status_code == 200
+    tok = r1.json()["pair_token"]
+    r2 = client.post("/api/v1/pair/exchange", json={"pair_token": tok})
+    assert r2.status_code == 200
+    jwt_token = r2.json()["access_token"]
+    return {"Authorization": f"Bearer {jwt_token}"}
+
+
+def test_health_endpoint(client):
+    r = client.get("/api/v1/health")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["status"] == "ok"
+    assert data["agents"]["agy"] == 1
+    assert data["agents"]["hermes"] == 1
+    assert data["total_threads"] == 2
+
+
+def test_unauthorized_access(client):
+    r = client.get("/api/v1/threads")
+    assert r.status_code == 401
+
+
+def test_pair_create_and_exchange(client):
+    r1 = client.post("/api/v1/pair/create")
+    assert r1.status_code == 200
+    pair_token = r1.json()["pair_token"]
+
+    r2 = client.post("/api/v1/pair/exchange", json={"pair_token": pair_token})
+    assert r2.status_code == 200
+    body = r2.json()
+    assert body["access_token"]
+    assert body["expires_at"]
+
+    # Second exchange must fail
+    r3 = client.post("/api/v1/pair/exchange", json={"pair_token": pair_token})
+    assert r3.status_code == 401
+
+
+def test_list_threads_and_filters(client):
+    headers = _get_auth_headers(client)
+    r = client.get("/api/v1/threads?limit=10", headers=headers)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["total"] == 2
+    dates = [x["updated_at"] for x in data["items"]]
+    assert dates == sorted(dates, reverse=True)
+
+    r_agy = client.get("/api/v1/threads?agent=agy", headers=headers)
+    assert r_agy.status_code == 200
+    assert r_agy.json()["total"] == 1
+    assert r_agy.json()["items"][0]["id"] == "agy:a1"
+
+    r_q = client.get("/api/v1/threads?q=Hermes", headers=headers)
+    assert r_q.status_code == 200
+    assert r_q.json()["total"] == 1
+    assert r_q.json()["items"][0]["id"] == "hermes:h1"
+
+    r_unread = client.get("/api/v1/threads?unread_only=true", headers=headers)
+    assert r_unread.status_code == 200
+    assert r_unread.json()["total"] == 1
+    assert r_unread.json()["items"][0]["id"] == "hermes:h1"
+
+
+def test_thread_details(client):
+    headers = _get_auth_headers(client)
+
+    r_agy = client.get("/api/v1/threads/agy:a1", headers=headers)
+    assert r_agy.status_code == 200
+    agy_data = r_agy.json()
+    assert agy_data["title"] == "Agy Build App"
+    assert len(agy_data["messages"]) == 3  # user + tool + assistant
+    assert agy_data["messages"][0]["content"] == "Hello Agy"
+
+    r_herm = client.get("/api/v1/threads/hermes:h1", headers=headers)
+    assert r_herm.status_code == 200
+    assert len(r_herm.json()["messages"]) == 2
+
+    r_404 = client.get("/api/v1/threads/agy:nonexistent", headers=headers)
+    assert r_404.status_code == 404
+
+
+def test_update_thread_state_persistence(client):
+    headers = _get_auth_headers(client)
+
+    r_patch = client.patch(
+        "/api/v1/threads/agy:a1/state",
+        headers=headers,
+        json={"starred": True, "archived": True, "unread": False, "labels": ["work"]},
+    )
+    assert r_patch.status_code == 200
+    patched = r_patch.json()
+    assert patched["title"] == "Agy Build App"
+    assert patched["starred"] is True
+    assert patched["archived"] is True
+    assert patched["unread"] is False
+    assert patched["labels"] == ["work"]
+
+    r_no_arch = client.get("/api/v1/threads?include_archived=false", headers=headers)
+    assert r_no_arch.status_code == 200
+    assert all(x["id"] != "agy:a1" for x in r_no_arch.json()["items"])
+
+    r_with_arch = client.get("/api/v1/threads?include_archived=true", headers=headers)
+    assert r_with_arch.status_code == 200
+    assert any(x["id"] == "agy:a1" and x["starred"] is True for x in r_with_arch.json()["items"])
+
+    r_404 = client.patch("/api/v1/threads/agy:missing/state", headers=headers, json={"starred": True})
+    assert r_404.status_code == 404
+
+
+def test_reply_to_thread(client, tmp_path, monkeypatch):
+    headers = _get_auth_headers(client)
+    capture_file = tmp_path / "captured.txt"
+
+    fake_bin = tmp_path / "fake_agent.sh"
+    fake_bin.write_text(
+        f"#!/usr/bin/env bash\n"
+        f"printf '%s\\n' \"$*\" >> {capture_file}\n"
+        f"sleep 0.2\n",
+        encoding="utf-8",
+    )
+    fake_bin.chmod(0o755)
+
+    monkeypatch.setenv("AGY_BIN", str(fake_bin))
+    monkeypatch.setenv("HERMES_BIN", str(fake_bin))
+    monkeypatch.setenv("AGENT_INBOX_REPLY_LOG_DIR", str(tmp_path / "logs"))
+
+    # Empty message -> 400 (valid thread ID, empty message)
+    r_empty = client.post("/api/v1/threads/agy:a1/reply", headers=headers, json={"message": "   "})
+    assert r_empty.status_code == 400
+
+    # Missing thread -> 404
+    r_404 = client.post("/api/v1/threads/agy:missing/reply", headers=headers, json={"message": "hello"})
+    assert r_404.status_code == 404
+
+    # Valid agy reply -> 202
+    r_agy = client.post("/api/v1/threads/agy:a1/reply", headers=headers, json={"message": "Continue build"})
+    assert r_agy.status_code == 202
+    body_agy = r_agy.json()
+    assert body_agy["thread_id"] == "agy:a1"
+    assert body_agy["status"] == "accepted"
+    assert body_agy["pid"] > 0
+
+    # While subprocess is running, thread status reflects running
+    r_detail = client.get("/api/v1/threads/agy:a1", headers=headers)
+    assert r_detail.status_code == 200
+    assert r_detail.json()["status"] == "running"
+
+    # Valid hermes reply -> 202
+    r_herm = client.post("/api/v1/threads/hermes:h1/reply", headers=headers, json={"message": "Check logs"})
+    assert r_herm.status_code == 202
+    assert r_herm.json()["thread_id"] == "hermes:h1"
+
+    time.sleep(0.4)
+    captured = capture_file.read_text(encoding="utf-8")
+    assert "--conversation a1" in captured
+    assert "Continue build" in captured
+    assert "--resume h1" in captured
+
+
+def test_create_thread(client, tmp_path, monkeypatch):
+    headers = _get_auth_headers(client)
+    capture_file = tmp_path / "create_captured.txt"
+
+    fake_bin = tmp_path / "fake_new_agent.sh"
+    fake_bin.write_text(
+        f"#!/usr/bin/env bash\n"
+        f"printf '%s\\n' \"$*\" >> {capture_file}\n",
+        encoding="utf-8",
+    )
+    fake_bin.chmod(0o755)
+
+    monkeypatch.setenv("AGY_BIN", str(fake_bin))
+    monkeypatch.setenv("HERMES_BIN", str(fake_bin))
+    monkeypatch.setenv("AGENT_INBOX_REPLY_LOG_DIR", str(tmp_path / "logs"))
+
+    # Empty prompt -> 400
+    r_empty = client.post("/api/v1/threads", headers=headers, json={"agent": "agy", "prompt": "  "})
+    assert r_empty.status_code == 400
+
+    # Valid agy create with model -> 202
+    r_agy = client.post(
+        "/api/v1/threads",
+        headers=headers,
+        json={"agent": "agy", "prompt": "Start fresh task", "model": "gemini-4-neon-medium"},
+    )
+    assert r_agy.status_code == 202
+    assert r_agy.json()["agent"] == "agy"
+    assert r_agy.json()["pid"] > 0
+
+    # Valid hermes create with model -> 202
+    r_herm = client.post(
+        "/api/v1/threads",
+        headers=headers,
+        json={"agent": "hermes", "prompt": "Hello hermes", "model": "local/test-model"},
+    )
+    assert r_herm.status_code == 202
+    assert r_herm.json()["agent"] == "hermes"
+
+    time.sleep(0.3)
+    captured = capture_file.read_text(encoding="utf-8")
+    assert "--model gemini-4-neon-medium" in captured
+    assert "--print=Start fresh task" in captured
+    assert "-m local/test-model" in captured
+    assert "--query-file" in captured
+
+
+def test_list_models(client, tmp_path, monkeypatch):
+    headers = _get_auth_headers(client)
+
+    fake_agy = tmp_path / "fake_agy.sh"
+    fake_agy.write_text(
+        "#!/usr/bin/env bash\n"
+        "printf 'gemini-4-neon-high    Gemini 4 Neon (High)\\n'\n"
+        "printf 'claude-opus-5-5-high  Claude Opus 5.5 (High)\\n'\n",
+        encoding="utf-8",
+    )
+    fake_agy.chmod(0o755)
+    monkeypatch.setenv("AGY_BIN", str(fake_agy))
+
+    fake_cfg = tmp_path / "config.yaml"
+    fake_cfg.write_text(
+        "model:\n"
+        "  default: org/local-coder-30b\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HERMES_CONFIG_YAML", str(fake_cfg))
+
+    r_agy = client.get("/api/v1/models?agent=agy&refresh=true", headers=headers)
+    assert r_agy.status_code == 200
+    agy_models = r_agy.json()["models"]
+    assert len(agy_models) == 2
+    assert agy_models[0]["id"] == "gemini-4-neon-high"
+    assert agy_models[0]["label"] == "Gemini 4 Neon (High)"
+
+    r_herm = client.get("/api/v1/models?agent=hermes&refresh=true", headers=headers)
+    assert r_herm.status_code == 200
+    herm_models = r_herm.json()["models"]
+    assert any(m["id"] == "org/local-coder-30b" for m in herm_models)
+
+
+def test_pair_web_allowed_loopback():
+    from main import app
+    c = TestClient(app, client=("127.0.0.1", 50000))
+    res = c.get("/pair")
+    assert res.status_code == 200
+    assert "<svg" in res.text
+    assert "Bridge URL" in res.text
+    assert "Pair Token" in res.text
+
+
+def test_pair_web_allowed_tailscale():
+    from main import app
+    c = TestClient(app, client=("100.64.0.10", 50000))
+    res = c.get("/pair")
+    assert res.status_code == 200
+    assert "<svg" in res.text
+
+
+def test_pair_web_forbidden_external():
+    from main import app
+    c = TestClient(app, client=("203.0.113.10", 50000))
+    res = c.get("/pair")
+    assert res.status_code == 403
+    assert "Access restricted" in res.text
+
+
+def test_pair_tailscale_success(monkeypatch):
+    # Mock subprocess calls to simulate Tailscale verification
+    def mock_subprocess_run(*args, **kwargs):
+        if args[0][0] == "tailscale" and args[0][1] == "whois":
+            return type('MockResult', (), {'stdout': '{"UserProfile": {"LoginName": "test@example.com"}, "Node": {"ComputedName": "test-device"}}', 'returncode': 0})
+        elif args[0][0] == "tailscale" and args[0][1] == "status":
+            return type('MockResult', (), {'stdout': '{"Self": {"UserID": "test@example.com@ts-id"}}', 'returncode': 0})
+        return type('MockResult', (), {'stdout': '', 'returncode': 0})
+
+    # Mock the subprocess.run call
+    monkeypatch.setattr("subprocess.run", mock_subprocess_run)
+    
+    # Set environment variable for owner login
+    monkeypatch.setenv("AGENT_INBOX_OWNER_EMAIL", "test@example.com")
+    
+    # Create a test client with Tailscale IP
+    from main import app
+    c = TestClient(app, client=("100.64.0.10", 50000))
+    
+    # Test that the endpoint accepts valid Tailscale IPs
+    res = c.post("/api/v1/pair/tailscale")
+    assert res.status_code == 200
+    assert "access_token" in res.json()
+
+
+def test_pair_tailscale_forbidden_external(monkeypatch):
+    # Test with external IP that should be forbidden
+    from main import app
+    c = TestClient(app, client=("203.0.113.10", 50000))
+    
+    # Test that external IP is denied
+    res = c.post("/api/v1/pair/tailscale")
+    assert res.status_code == 403
+    assert "not an authorized Tailscale node" in res.json()["detail"]
