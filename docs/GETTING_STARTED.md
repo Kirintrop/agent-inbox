@@ -9,14 +9,14 @@
 
 ### `uvx` を使った方法
 ```bash
-uvx --from ./bridge agent-inbox-bridge start
+uvx --from "git+https://github.com/Kirintrop/agent-inbox#subdirectory=bridge" agent-inbox-bridge start
 ```
 
-> GitHub 公開後は `uvx --from "git+https://github.com/<owner>/agent-inbox#subdirectory=bridge" agent-inbox-bridge start` とします。
+> ローカルクローンから起動する場合は `uvx --from ./bridge agent-inbox-bridge start` とします。
 
 ### `pipx` / `pip` を使う方法
 ```bash
-pipx install ./bridge
+pipx install "git+https://github.com/Kirintrop/agent-inbox#subdirectory=bridge"
 agent-inbox-bridge start
 ```
 
