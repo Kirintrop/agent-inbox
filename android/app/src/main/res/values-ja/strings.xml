@@ -134,4 +134,13 @@
     <string name="setup_open_github">GitHub で詳しい導入手順を見る</string>
     <string name="setup_github_guide_url">https://github.com/ethereal-kardia/agent-inbox/blob/main/docs/GETTING_STARTED.ja.md</string>
     <string name="copy_command">コマンドをコピー</string>
+    <string name="settings_send_feedback">不具合報告・フィードバックを送る</string>
+    <string name="feedback_dialog_title">不具合報告・フィードバック</string>
+    <string name="feedback_type_bug">不具合報告</string>
+    <string name="feedback_type_feature">機能要望</string>
+    <string name="feedback_title_label">件名（任意）</string>
+    <string name="feedback_body_label">内容（任意）</string>
+    <string name="feedback_env_notice">アプリバージョン・Android OS・機種名が自動で添付されます（Bridge URLやトークンは含まれません）。</string>
+    <string name="feedback_submit_github">GitHubで報告を作成</string>
+    <string name="feedback_browser_fallback">ブラウザを開けませんでした。報告内容をクリップボードにコピーしました。</string>
 </resources>

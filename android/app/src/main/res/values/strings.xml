@@ -137,4 +137,13 @@
     <string name="bridge_url_placeholder">Enter bridge URL (e.g. 100.64.0.1 or 64.0.1)</string>
     <string name="pair_token_placeholder">Tailscale connection: leave blank</string>
     <string name="copy_command">Copy command</string>
+    <string name="settings_send_feedback">Report a bug / Send feedback</string>
+    <string name="feedback_dialog_title">Send feedback</string>
+    <string name="feedback_type_bug">Bug report</string>
+    <string name="feedback_type_feature">Feature request</string>
+    <string name="feedback_title_label">Title (optional)</string>
+    <string name="feedback_body_label">Details (optional)</string>
+    <string name="feedback_env_notice">App version, Android OS, and device model will be attached automatically. Bridge URL and tokens are never included.</string>
+    <string name="feedback_submit_github">Open GitHub Issue</string>
+    <string name="feedback_browser_fallback">Could not open browser. Report details copied to clipboard.</string>
 </resources>

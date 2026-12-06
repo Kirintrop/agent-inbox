@@ -1,5 +1,8 @@
 package com.agentinbox.app.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,13 +48,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.agentinbox.app.BuildConfig
 import com.agentinbox.app.R
 import com.agentinbox.app.data.ReplyShortcut
 import com.agentinbox.app.data.ThemeMode
+import java.net.URLEncoder
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,11 +84,18 @@ fun SettingsScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val savedMsg = stringResource(R.string.settings_saved)
+    val feedbackFallbackMsg = stringResource(R.string.feedback_browser_fallback)
 
     var showDisconnectDialog by remember { mutableStateOf(false) }
+    var showFeedbackDialog by remember { mutableStateOf(false) }
+    var feedbackIsBug by remember { mutableStateOf(true) }
+    var feedbackTitle by remember { mutableStateOf("") }
+    var feedbackBody by remember { mutableStateOf("") }
 
     LaunchedEffect(state.errorMessage) {
         val msg = state.errorMessage
@@ -105,6 +120,77 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDisconnectDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (showFeedbackDialog) {
+        AlertDialog(
+            onDismissRequest = { showFeedbackDialog = false },
+            title = { Text(stringResource(R.string.feedback_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = feedbackIsBug,
+                            onClick = { feedbackIsBug = true },
+                            label = { Text(stringResource(R.string.feedback_type_bug)) }
+                        )
+                        FilterChip(
+                            selected = !feedbackIsBug,
+                            onClick = { feedbackIsBug = false },
+                            label = { Text(stringResource(R.string.feedback_type_feature)) }
+                        )
+                    }
+                    OutlinedTextField(
+                        value = feedbackTitle,
+                        onValueChange = { feedbackTitle = it },
+                        label = { Text(stringResource(R.string.feedback_title_label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = feedbackBody,
+                        onValueChange = { feedbackBody = it },
+                        label = { Text(stringResource(R.string.feedback_body_label)) },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = stringResource(R.string.feedback_env_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val issueUrl = buildFeedbackIssueUrl(
+                        isBug = feedbackIsBug,
+                        title = feedbackTitle,
+                        body = feedbackBody
+                    )
+                    val fallbackText = buildFeedbackIssueBody(feedbackBody)
+                    showFeedbackDialog = false
+                    feedbackTitle = ""
+                    feedbackBody = ""
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl)))
+                    }.onFailure {
+                        clipboardManager.setText(AnnotatedString(fallbackText))
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(feedbackFallbackMsg)
+                        }
+                    }
+                }) {
+                    Text(stringResource(R.string.feedback_submit_github))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFeedbackDialog = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -375,6 +461,20 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    HorizontalDivider()
+
+                    OutlinedButton(
+                        onClick = { showFeedbackDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BugReport,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.settings_send_feedback))
+                    }
                 }
             }
 
@@ -392,4 +492,53 @@ private fun SettingsSectionTitle(text: String) {
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(horizontal = 4.dp)
     )
+}
+
+private const val GITHUB_ISSUES_NEW_URL =
+    "https://github.com/ethereal-kardia/agent-inbox/issues/new"
+
+internal fun buildFeedbackEnvironmentBlock(
+    versionName: String = BuildConfig.VERSION_NAME,
+    versionCode: Int = BuildConfig.VERSION_CODE,
+    androidRelease: String = Build.VERSION.RELEASE ?: "unknown",
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    manufacturer: String = Build.MANUFACTURER ?: "",
+    model: String = Build.MODEL ?: ""
+): String {
+    val device = listOf(manufacturer, model)
+        .filter { it.isNotBlank() }
+        .joinToString(" ")
+        .ifBlank { "unknown" }
+    return buildString {
+        appendLine("### Environment")
+        appendLine("- App: Agent Inbox v$versionName ($versionCode)")
+        appendLine("- Android: $androidRelease (API $sdkInt)")
+        appendLine("- Device: $device")
+    }.trimEnd()
+}
+
+internal fun buildFeedbackIssueBody(
+    userBody: String,
+    envBlock: String = buildFeedbackEnvironmentBlock()
+): String {
+    val trimmed = userBody.trim()
+    return if (trimmed.isNotEmpty()) {
+        "$trimmed\n\n$envBlock"
+    } else {
+        "<!-- Please describe the issue or feedback here -->\n\n$envBlock"
+    }
+}
+
+internal fun buildFeedbackIssueUrl(
+    isBug: Boolean,
+    title: String,
+    body: String,
+    envBlock: String = buildFeedbackEnvironmentBlock()
+): String {
+    val label = if (isBug) "bug" else "enhancement"
+    val fullBody = buildFeedbackIssueBody(body, envBlock)
+    val encodedLabel = URLEncoder.encode(label, "UTF-8")
+    val encodedTitle = URLEncoder.encode(title.trim(), "UTF-8")
+    val encodedBody = URLEncoder.encode(fullBody, "UTF-8")
+    return "$GITHUB_ISSUES_NEW_URL?labels=$encodedLabel&title=$encodedTitle&body=$encodedBody"
 }

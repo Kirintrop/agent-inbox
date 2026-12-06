@@ -1,0 +1,28 @@
+name: Bug Report / 不具合報告
+description: Report a bug in Agent Inbox (Android app or Bridge)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened? / 発生した現象
+      description: Describe the issue clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 再現手順
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See error
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment / 環境情報
+      placeholder: |
+        - App version: v0.1.x
+        - Android OS / Device:
+        - Bridge version / OS:
