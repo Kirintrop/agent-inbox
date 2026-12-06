@@ -5,7 +5,18 @@
 - 対応エージェント（`agy` または `hermes` のいずれか1つ以上）
 - Tailscale（推奨：外出先からの安全な接続用）
 
-## インストールと1コマンド起動
+## Step 1: Antigravity CLI (`agy`) の導入と初回ログイン
+
+PC（Linux / macOS / Windows WSL2）のターミナルで以下を実行します：
+
+```bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+```
+
+インストール後、ターミナルで `agy` を起動し、画面の案内に従って Google アカウントで初回ログインを完了してください（ログイン完了後は `/exit` で終了して構いません）。
+※ すでに `hermes`（Hermes Agent）を導入済みの場合は、そのまま次のステップへ進めます。
+
+## Step 2: Bridge のインストールと1コマンド起動
 
 ### `uvx` を使った方法
 ```bash

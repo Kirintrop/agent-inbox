@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Agent Inbox</string>
     <string name="pair_title">Pair with Bridge</string>
-    <string name="pair_subtitle">Enter the pairing code to connect to the bridge</string>
+    <string name="pair_subtitle">Connect to your PC running Agent Inbox Bridge to manage AI coding agents from your phone.</string>
     <string name="scan_qr">Scan QR Code</string>
     <string name="manual_connect">Manual Connection</string>
     <string name="bridge_url_label">Bridge URL:</string>
@@ -123,7 +123,17 @@
     <string name="workspace_alias_hint">e.g. Inbox, Radio</string>
     <string name="workspace_pin_checkbox">Pin this workspace</string>
     <string name="workspace_select_this">Select this folder</string>
-    <string name="try_demo_mode">Try Demo Mode</string>
-    <string name="demo_mode_banner">Demo Mode (offline sample data)</string>
-    <string name="demo_mode_exit">Exit Demo</string>
+
+    
+    <!-- New strings for setup guide -->
+    <string name="setup_card_title">PC Setup Guide</string>
+    <string name="setup_card_intro">To connect your PC to Agent Inbox, follow these steps:</string>
+    <string name="setup_step1_title">Step 1: Install Antigravity CLI</string>
+    <string name="setup_step1_desc">After installation, run `agy` to launch the Antigravity CLI and sign in via browser.</string>
+    <string name="setup_step2_title">Step 2: Install Agent Inbox Bridge</string>
+    <string name="setup_step2_desc">After installation, scan the QR code shown in the terminal. Tailscale is recommended for remote access.</string>
+    <string name="setup_open_github">Open GitHub Documentation</string>
+    <string name="bridge_url_placeholder">Enter bridge URL (e.g. 100.64.0.1 or 64.0.1)</string>
+    <string name="pair_token_placeholder">Tailscale connection: leave blank</string>
+    <string name="copy_command">Copy command</string>
 </resources>

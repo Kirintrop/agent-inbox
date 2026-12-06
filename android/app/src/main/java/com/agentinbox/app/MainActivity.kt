@@ -59,8 +59,7 @@ class MainActivity : ComponentActivity() {
                             isLoading = state.isPairing,
                             errorMessage = state.errorMessage,
                             onQrScanned = { viewModel.pairWithQrPayload(it) },
-                            onManualConnect = { url, token -> viewModel.pairManual(url, token) },
-                            onStartDemo = { viewModel.enterDemoMode() }
+                            onManualConnect = { url, token -> viewModel.pairManual(url, token) }
                         )
                     }
                     showSettings -> {

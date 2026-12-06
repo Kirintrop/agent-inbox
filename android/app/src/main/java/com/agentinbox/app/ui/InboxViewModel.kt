@@ -12,7 +12,6 @@ import com.agentinbox.app.data.ThemeMode
 import com.agentinbox.app.data.AppVersionInfo
 import com.agentinbox.app.data.AuthConfig
 import com.agentinbox.app.data.BridgeApiClient
-import com.agentinbox.app.data.DemoRepository
 import com.agentinbox.app.data.ModelOption
 import com.agentinbox.app.data.QrPairPayload
 import com.agentinbox.app.data.ThreadDetail
@@ -49,7 +48,6 @@ enum class InboxFilter { ALL, UNREAD, STARRED, ARCHIVED }
 data class InboxUiState(
     val isInitializing: Boolean = true,
     val auth: AuthConfig? = null,
-    val isDemoMode: Boolean = false,
     val savedBaseUrl: String = "",
     val threads: List<ThreadSummary> = emptyList(),
     val selectedThreadId: String? = null,
@@ -103,7 +101,6 @@ data class InboxUiState(
 
 class InboxViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AppStore(application)
-    private val demoRepo = DemoRepository()
     private val json = Json { ignoreUnknownKeys = true }
 
     private val _uiState = MutableStateFlow(InboxUiState())
@@ -143,12 +140,8 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             store.authFlow.collect { auth ->
-                if (auth == null && _uiState.value.isDemoMode) {
-                    _uiState.update { it.copy(isInitializing = false) }
-                    return@collect
-                }
                 val wasNull = _uiState.value.auth == null
-                _uiState.update { it.copy(isInitializing = false, auth = auth, isDemoMode = if (auth != null) false else it.isDemoMode) }
+                _uiState.update { it.copy(isInitializing = false, auth = auth) }
                 if (auth != null && wasNull) {
                     refreshThreads()
                     syncPreferencesFromServer()
@@ -253,43 +246,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun enterDemoMode() {
-        replyPollJob?.cancel()
-        demoRepo.reset()
-        val demoThreads = demoRepo.listThreads()
-        val demoModels = mapOf(
-            "agy" to demoRepo.getModels("agy"),
-            "hermes" to demoRepo.getModels("hermes")
-        )
-        _uiState.update {
-            it.copy(
-                isInitializing = false,
-                isDemoMode = true,
-                auth = AuthConfig(baseUrl = "demo://offline", accessToken = "demo"),
-                threads = demoThreads,
-                selectedThreadId = null,
-                selectedDetail = null,
-                availableModels = demoModels,
-                errorMessage = null,
-                isLoadingList = false,
-                isLoadingDetail = false
-            )
-        }
-    }
-
     fun refreshThreads() {
-        if (_uiState.value.isDemoMode) {
-            val currentId = _uiState.value.selectedThreadId
-            _uiState.update {
-                it.copy(
-                    threads = demoRepo.listThreads(),
-                    selectedDetail = currentId?.let { id -> demoRepo.getThreadDetail(id) } ?: it.selectedDetail,
-                    isLoadingList = false,
-                    errorMessage = null
-                )
-            }
-            return
-        }
         val auth = _uiState.value.auth ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingList = true, errorMessage = null) }
@@ -315,13 +272,6 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun reloadSelectedThread(silent: Boolean = false) {
-        if (_uiState.value.isDemoMode) {
-            val id = _uiState.value.selectedThreadId ?: return
-            demoRepo.getThreadDetail(id)?.let { detail ->
-                _uiState.update { it.copy(selectedDetail = detail, isLoadingDetail = false) }
-            }
-            return
-        }
         val auth = _uiState.value.auth ?: return
         val threadId = _uiState.value.selectedThreadId ?: return
         if (threadId == NEW_SESSION_THREAD_ID || threadId.startsWith("pending-new-")) return
@@ -348,15 +298,6 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadModels(agent: String) {
-        if (_uiState.value.isDemoMode) {
-            _uiState.update { state ->
-                state.copy(
-                    availableModels = state.availableModels + (agent to demoRepo.getModels(agent)),
-                    isLoadingModels = false
-                )
-            }
-            return
-        }
         val auth = _uiState.value.auth ?: return
         if (_uiState.value.availableModels.containsKey(agent)) return
         viewModelScope.launch {
@@ -407,19 +348,6 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         val attachments = if (clearDraft) _uiState.value.pendingAttachmentsFor(NEW_SESSION_THREAD_ID) else emptyList()
         val trimmed = prompt.trim()
         if ((trimmed.isEmpty() && attachments.isEmpty()) || _uiState.value.isCreatingSession) return
-        if (_uiState.value.isDemoMode) {
-            val created = demoRepo.createSession(agent, trimmed.ifBlank { "(empty)" }, workspace)
-            _uiState.update {
-                it.copy(
-                    threads = demoRepo.listThreads(),
-                    selectedThreadId = created.id,
-                    selectedDetail = created,
-                    isCreatingSession = false,
-                    drafts = if (clearDraft) it.drafts - NEW_SESSION_THREAD_ID else it.drafts
-                )
-            }
-            return
-        }
 
         val composed = if (attachments.isEmpty()) {
             trimmed
@@ -539,24 +467,6 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(selectedThreadId = null, selectedDetail = null) }
             return
         }
-        if (_uiState.value.isDemoMode) {
-            val detail = demoRepo.getThreadDetail(threadId)
-            if (detail != null) {
-                if (detail.unread) {
-                    demoRepo.patchState(threadId, ThreadStatePatch(unread = false))
-                }
-                val fresh = demoRepo.getThreadDetail(threadId) ?: detail
-                _uiState.update {
-                    it.copy(
-                        selectedThreadId = threadId,
-                        selectedDetail = fresh,
-                        threads = demoRepo.listThreads(),
-                        isLoadingDetail = false
-                    )
-                }
-            }
-            return
-        }
         val auth = _uiState.value.auth ?: return
         _uiState.update { it.copy(selectedThreadId = threadId, isLoadingDetail = true) }
         viewModelScope.launch {
@@ -622,19 +532,6 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val threadId = detail.id
-        if (_uiState.value.isDemoMode) {
-            val updated = demoRepo.sendReply(threadId, composed) ?: return
-            _uiState.update { state ->
-                state.copy(
-                    threads = demoRepo.listThreads(),
-                    selectedDetail = updated,
-                    isSendingReply = false,
-                    drafts = if (clearDraft) state.drafts - threadId else state.drafts,
-                    draftAttachments = if (clearDraft) state.draftAttachments - threadId else state.draftAttachments
-                )
-            }
-            return
-        }
         val prevCount = detail.messages.size
         viewModelScope.launch {
             _uiState.update { it.copy(isSendingReply = true, errorMessage = null) }
@@ -856,17 +753,6 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun applyStatePatch(threadId: String, patch: ThreadStatePatch) {
-        if (_uiState.value.isDemoMode) {
-            val updated = demoRepo.patchState(threadId, patch) ?: return
-            _uiState.update {
-                it.copy(
-                    threads = demoRepo.listThreads(),
-                    selectedDetail = demoRepo.getThreadDetail(threadId)?.takeIf { d -> it.selectedThreadId == d.id } ?: it.selectedDetail,
-                    selectedThreadId = if (updated.archived && it.selectedThreadId == updated.id) null else it.selectedThreadId
-                )
-            }
-            return
-        }
         val auth = _uiState.value.auth ?: return
         viewModelScope.launch {
             runCatching {
@@ -936,7 +822,6 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncPreferencesFromServer() {
-        if (_uiState.value.isDemoMode) return
         val auth = _uiState.value.auth ?: return
         viewModelScope.launch {
             runCatching {
@@ -971,7 +856,6 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun pushPreferencesToServer(settings: AppSettings) {
-        if (_uiState.value.isDemoMode) return
         val auth = _uiState.value.auth ?: return
         val payload = UserPreferencesPayload(
             defaultAgent = settings.defaultAgent,
@@ -1011,7 +895,6 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun browseWorkspaces(path: String? = null) {
-        if (_uiState.value.isDemoMode) return
         val auth = _uiState.value.auth ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingWorkspaceBrowse = true, workspaceBrowseError = null) }
@@ -1133,24 +1016,10 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
 
     fun disconnect() {
         replyPollJob?.cancel()
-        if (_uiState.value.isDemoMode) {
-            _uiState.update {
-                it.copy(
-                    isDemoMode = false,
-                    auth = null,
-                    threads = emptyList(),
-                    selectedThreadId = null,
-                    selectedDetail = null,
-                    errorMessage = null
-                )
-            }
-            return
-        }
         viewModelScope.launch {
             store.clearAuth()
             _uiState.update {
                 it.copy(
-                    isDemoMode = false,
                     auth = null,
                     selectedThreadId = null,
                     selectedDetail = null,

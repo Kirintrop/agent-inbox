@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Agent Inbox</string>
     <string name="pair_title">ブリッジとのペアリング</string>
-    <string name="pair_subtitle">ペアリングコードを入力してブリッジに接続してください</string>
+    <string name="pair_subtitle">PC 上の Agent Inbox Bridge に接続して、AI エージェントとスマホからやり取りできます。</string>
     <string name="scan_qr">QRコードをスキャン</string>
     <string name="manual_connect">手動接続</string>
     <string name="bridge_url_label">ブリッジURL:</string>
@@ -123,7 +123,14 @@
     <string name="workspace_alias_hint">例: インボックス、ラジオ</string>
     <string name="workspace_pin_checkbox">ピン留めする</string>
     <string name="workspace_select_this">このフォルダを選択</string>
-    <string name="try_demo_mode">デモを試す（オフライン）</string>
-    <string name="demo_mode_banner">デモモード（オフライン体験中）</string>
-    <string name="demo_mode_exit">デモ終了</string>
+    <string name="bridge_url_placeholder">例: 100.64.0.1 または 64.0.1</string>
+    <string name="pair_token_placeholder">Tailscale 接続時は空欄でOK</string>
+    <string name="setup_card_title">はじめに：PC 側のセットアップが必要です</string>
+    <string name="setup_card_intro">このアプリ単体では動作しません。PC（Linux / macOS / Windows WSL2・Python 3.10以降）にオープンソースの Bridge を起動して接続します。</string>
+    <string name="setup_step1_title">1. PC に Antigravity CLI（agy）をインストール</string>
+    <string name="setup_step1_desc">導入後、ターミナルで「agy」を起動し、画面の案内に従って初回ログインを完了してください。（Hermes Agent にも対応）</string>
+    <string name="setup_step2_title">2. PC で Agent Inbox Bridge を起動</string>
+    <string name="setup_step2_desc">起動するとターミナルに QR コードが表示されます。下の「QRコードをスキャン」で読み取ってください（同一 Wi-Fi または Tailscale 推奨）。</string>
+    <string name="setup_open_github">GitHub で詳しい導入手順を見る</string>
+    <string name="copy_command">コマンドをコピー</string>
 </resources>
