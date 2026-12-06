@@ -41,7 +41,7 @@ flowchart TD
 - [x] CLI サブコマンド整備（`agent-inbox-bridge start` / `pair` / `doctor`、`--host` / `--port` / `--public-host` / `--no-qr` 対応）
 - [x] 導入済みエージェントの自動検出（`agy` / `hermes` 等、存在するアダプタのみ有効化・`AGENT_INBOX_AGENTS` 指定対応）
 - [x] 一般ユーザー向け導入ガイド作成（`docs/GETTING_STARTED.md`: Linux / macOS / Windows WSL + Tailscale 連携手順）
-- [x] ライセンス選定（MIT 確定・`LICENSE` 追加済み）・GitHub Public リポジトリ公開（`https://github.com/Kirintrop/agent-inbox`）・公開 URL での `uvx` 1コマンド起動検証完了
+- [x] ライセンス選定（MIT 確定・`LICENSE` 追加済み）・GitHub Public リポジトリ公開（`https://github.com/ethereal-kardia/agent-inbox`）・公開 URL での `uvx` 1コマンド起動検証完了
 - **関所（Done 条件）**: 別環境（またはクリーンな仮想環境）で `uvx` / `pip` 1コマンドからサーバー起動→ペアリング→メッセージ送受信が通ること。
 - *(将来拡張)*: `Claude Code` / `Codex CLI` / `Gemini CLI` アダプタ追加、Go 単一バイナリ化（Phase 2 構想）。
 
@@ -62,7 +62,7 @@ flowchart TD
 
 ### Phase 3: Google Play 内部テスト（Internal Testing）
 - [ ] Google Play Console デベロッパーアカウント登録（初回 $25・本人確認）
-- [x] プライバシーポリシー公開（GitHub Pages: `https://kirintrop.github.io/agent-inbox/privacy-policy.html`、HTTP 200 確認済み・`docs/PLAY_STORE_SUBMISSION.md` 作成済み）
+- [x] プライバシーポリシー公開（GitHub Pages: `https://ethereal-kardia.github.io/agent-inbox/privacy-policy.html`、HTTP 200 確認済み・`docs/PLAY_STORE_SUBMISSION.md` 作成済み）
 - [ ] ストア最小アセット準備（アイコン 512x512、フィーチャーグラフィック 1024x500、スマホ＆タブレットスクリーンショット）
 - [ ] データセーフティ・コンテンツレーティング・アプリアクセス権（デモモード手順）の申告
 - [ ] 内部テストトラックへ `.aab` アップロード → 自分端末へ Play ストア経由インストール＆更新検証

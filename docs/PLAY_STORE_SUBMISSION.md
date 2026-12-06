@@ -8,8 +8,8 @@
 
 - **アプリ名**: `Agent Inbox`
 - **パッケージ名 (`applicationId`)**: `io.github.kirintrop.agentinbox`
-- **プライバシーポリシー URL**: `https://kirintrop.github.io/agent-inbox/privacy-policy.html`
-- **サポート / ソースコード URL**: `https://github.com/Kirintrop/agent-inbox`
+- **プライバシーポリシー URL**: `https://ethereal-kardia.github.io/agent-inbox/privacy-policy.html`
+- **サポート / ソースコード URL**: `https://github.com/ethereal-kardia/agent-inbox`
 - **カテゴリ**: 仕事効率化（Productivity）または ツール（Tools）
 - **広告**: いいえ（広告を含まない）
 
@@ -33,7 +33,7 @@ Agent Inbox は、あなたの PC 上で動作する AI コーディングエー
 
 【ご利用にあたって】
 実環境でのご利用には、PC 側にオープンソースの Agent Inbox Bridge サーバーを起動する必要があります。
-導入手順: https://github.com/Kirintrop/agent-inbox
+導入手順: https://github.com/ethereal-kardia/agent-inbox
 ```
 
 ---
@@ -56,7 +56,7 @@ Key Features:
 
 Self-Hosted Bridge:
 To connect to your own agents, run the open-source Agent Inbox Bridge on your PC.
-Setup guide & source code: https://github.com/Kirintrop/agent-inbox
+Setup guide & source code: https://github.com/ethereal-kardia/agent-inbox
 ```
 
 ---

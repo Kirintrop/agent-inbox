@@ -1,46 +1,48 @@
-# 一般ユーザー向け導入ガイド
+# Getting Started Guide
 
-## 前提条件
-- Python 3.10 以降
-- 対応エージェント（`agy` または `hermes` のいずれか1つ以上）
-- Tailscale（推奨：外出先からの安全な接続用）
+**English** | [日本語](GETTING_STARTED.ja.md)
 
-## Step 1: Antigravity CLI (`agy`) の導入と初回ログイン
+## Prerequisites
+- Python 3.10 or later
+- At least one supported CLI agent (`agy` or `hermes`)
+- Tailscale (recommended for secure remote access)
 
-PC（Linux / macOS / Windows WSL2）のターミナルで以下を実行します：
+## Step 1: Install Antigravity CLI (`agy`) and Sign In
+
+Run the following command in your PC terminal (Linux / macOS / Windows WSL2):
 
 ```bash
 curl -fsSL https://antigravity.google/cli/install.sh | bash
 ```
 
-インストール後、ターミナルで `agy` を起動し、画面の案内に従って Google アカウントで初回ログインを完了してください（ログイン完了後は `/exit` で終了して構いません）。
-※ すでに `hermes`（Hermes Agent）を導入済みの場合は、そのまま次のステップへ進めます。
+After installation, launch `agy` in your terminal and follow the on-screen instructions to complete initial Google account sign-in (you can exit with `/exit` once signed in).
+*If you already have `hermes` (Hermes Agent) installed, you can proceed directly to the next step.*
 
-## Step 2: Bridge のインストールと1コマンド起動
+## Step 2: Install and Start the Bridge (One Command)
 
-### `uvx` を使った方法
+### Using `uvx`
 ```bash
-uvx --from "git+https://github.com/Kirintrop/agent-inbox#subdirectory=bridge" agent-inbox-bridge start
+uvx --from "git+https://github.com/ethereal-kardia/agent-inbox#subdirectory=bridge" agent-inbox-bridge start
 ```
 
-> ローカルクローンから起動する場合は `uvx --from ./bridge agent-inbox-bridge start` とします。
+> To run from a local clone, use `uvx --from ./bridge agent-inbox-bridge start`.
 
-### `pipx` / `pip` を使う方法
+### Using `pipx` / `pip`
 ```bash
-pipx install "git+https://github.com/Kirintrop/agent-inbox#subdirectory=bridge"
+pipx install "git+https://github.com/ethereal-kardia/agent-inbox#subdirectory=bridge"
 agent-inbox-bridge start
 ```
 
-## 環境診断 (`doctor`) とペアリング (`pair`)
+## Diagnostics (`doctor`) and Pairing (`pair`)
 
-1. `agent-inbox-bridge doctor` で導入済みエージェント・Tailscale IP・DB パスを確認
-2. `agent-inbox-bridge start` 起動時にターミナルへ自動表示される QR コードを Android アプリでスキャン（または `--public-host http://100.64.0.10:8765` で明示指定、`--no-qr` で QR 出力を抑制）
-3. 稼働中に再発行したい場合は `agent-inbox-bridge pair`
+1. Run `agent-inbox-bridge doctor` to verify installed agents, Tailscale IP, and database paths.
+2. When you run `agent-inbox-bridge start`, scan the QR code displayed in the terminal using the Agent Inbox Android app (you can also specify `--public-host http://100.64.0.10:8765` explicitly, or suppress QR output with `--no-qr`).
+3. To re-issue a pairing QR code while running, use `agent-inbox-bridge pair`.
 
-## OS 別セットアップのポイント
+## OS-Specific Setup Tips
 
 ### Linux
-`systemd --user` による常駐サービス例:
+Example `systemd --user` service unit for background operation:
 ```ini
 [Service]
 ExecStart=agent-inbox-bridge start --no-qr
@@ -48,14 +50,14 @@ KillMode=process
 ```
 
 ### macOS
-Homebrew で `uv` / `python` と `tailscale` を導入し、ターミナルから `agent-inbox-bridge start` を実行します。
+Install `uv` / `python` and `tailscale` via Homebrew, then run `agent-inbox-bridge start` in Terminal.
 
 ### Windows (WSL2)
-WSL2 内の Linux 環境でエージェントと Bridge を動かし、WSL 内または Windows ホストの Tailscale 経由で接続します。
+Run the CLI agent and Bridge inside WSL2 (Linux), and connect via Tailscale running in WSL2 or on the Windows host.
 
-## 主な環境変数一覧
+## Environment Variables
 
-- `AGENT_INBOX_PUBLIC_HOST`: QR に埋め込む公開 URL（未設定時は Tailscale IP を自動補完）
-- `AGENT_INBOX_AGENTS`: 有効化するエージェントの明示指定（例: `hermes` / `agy,hermes`）
-- `AGENT_INBOX_STATE_DB`: 状態 DB パス（既定: `~/.local/share/agent-inbox/bridge_state.db`）
-- `AGENT_INBOX_UPLOAD_DIR`: 添付ファイル保存先（既定: `~/.local/share/agent-inbox/uploads`）
+- `AGENT_INBOX_PUBLIC_HOST`: Public URL embedded in the QR code (defaults to auto-detected Tailscale IP)
+- `AGENT_INBOX_AGENTS`: Explicitly enable specific agents (e.g., `hermes` or `agy,hermes`)
+- `AGENT_INBOX_STATE_DB`: State database path (default: `~/.local/share/agent-inbox/bridge_state.db`)
+- `AGENT_INBOX_UPLOAD_DIR`: Attachment upload directory (default: `~/.local/share/agent-inbox/uploads`)

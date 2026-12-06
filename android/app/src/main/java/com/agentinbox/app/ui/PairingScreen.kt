@@ -60,9 +60,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 private const val AGY_INSTALL_CMD = "curl -fsSL https://antigravity.google/cli/install.sh | bash"
 private const val BRIDGE_START_CMD =
-    "uvx --from \"git+https://github.com/Kirintrop/agent-inbox#subdirectory=bridge\" agent-inbox-bridge start"
-private const val GITHUB_GUIDE_URL =
-    "https://github.com/Kirintrop/agent-inbox/blob/main/docs/GETTING_STARTED.md"
+    "uvx --from \"git+https://github.com/ethereal-kardia/agent-inbox#subdirectory=bridge\" agent-inbox-bridge start"
 
 @Composable
 fun PairingScreen(
@@ -192,11 +190,12 @@ fun PairingScreen(
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
+                        val githubGuideUrl = stringResource(R.string.setup_github_guide_url)
                         OutlinedButton(
                             onClick = {
                                 runCatching {
                                     context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_GUIDE_URL))
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(githubGuideUrl))
                                     )
                                 }
                             },

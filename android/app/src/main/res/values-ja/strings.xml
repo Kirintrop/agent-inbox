@@ -132,5 +132,6 @@
     <string name="setup_step2_title">2. PC で Agent Inbox Bridge を起動</string>
     <string name="setup_step2_desc">起動するとターミナルに QR コードが表示されます。下の「QRコードをスキャン」で読み取ってください（同一 Wi-Fi または Tailscale 推奨）。</string>
     <string name="setup_open_github">GitHub で詳しい導入手順を見る</string>
+    <string name="setup_github_guide_url">https://github.com/ethereal-kardia/agent-inbox/blob/main/docs/GETTING_STARTED.ja.md</string>
     <string name="copy_command">コマンドをコピー</string>
 </resources>
