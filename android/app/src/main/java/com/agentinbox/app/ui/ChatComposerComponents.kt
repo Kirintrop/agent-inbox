@@ -45,6 +45,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -435,6 +444,19 @@ internal fun ChatInputBar(
         )
     }
 
+    val showStopButton = isRunning || isSendingReply
+    val showSendButton = !showStopButton || allowSendWhileRunning
+    val canSend = (replyText.isNotBlank() || pendingAttachments.isNotEmpty()) && !isSendingReply && !isRewinding && !isUploadingAttachment
+    val canSubmitCurrentReply = showSendButton && canSend
+    val submitCurrentReply: () -> Unit = {
+        if (canSubmitCurrentReply) {
+            val toSend = replyText.trim()
+            if (toSend.isNotEmpty() || pendingAttachments.isNotEmpty()) {
+                onSendReply(toSend, true)
+            }
+        }
+    }
+
     Surface(
         tonalElevation = 2.dp,
         modifier = Modifier.fillMaxWidth().imePadding()
@@ -489,7 +511,30 @@ internal fun ChatInputBar(
                 placeholder = { Text(stringResource(placeholderResId)) },
                 enabled = !isSendingReply,
                 maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onPreviewKeyEvent { keyEvent ->
+                        when (
+                            resolveCtrlSpaceKeyAction(
+                                isSpaceKey = keyEvent.key == Key.Spacebar,
+                                isCtrlPressed = keyEvent.isCtrlPressed,
+                                isAltPressed = keyEvent.isAltPressed,
+                                isMetaPressed = keyEvent.isMetaPressed,
+                                isShiftPressed = keyEvent.isShiftPressed,
+                                isKeyDown = keyEvent.type == KeyEventType.KeyDown,
+                                isKeyUp = keyEvent.type == KeyEventType.KeyUp,
+                                repeatCount = keyEvent.nativeKeyEvent.repeatCount,
+                                canSubmit = canSubmitCurrentReply
+                            )
+                        ) {
+                            CtrlSpaceKeyAction.SUBMIT -> {
+                                submitCurrentReply()
+                                true
+                            }
+                            CtrlSpaceKeyAction.CONSUME_ONLY -> true
+                            CtrlSpaceKeyAction.NONE -> false
+                        }
+                    }
             )
 
             // Row 3 (Bottom): Image, File, Paste, Add, Clear + Send/Stop button (no horizontal scroll)
@@ -563,9 +608,6 @@ internal fun ChatInputBar(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                val showStopButton = isRunning || isSendingReply
-                val showSendButton = !showStopButton || allowSendWhileRunning
-                val canSend = (replyText.isNotBlank() || pendingAttachments.isNotEmpty()) && !isSendingReply && !isRewinding && !isUploadingAttachment
                 if (showStopButton) {
                     IconButton(
                         onClick = onCancelRun,
@@ -588,12 +630,7 @@ internal fun ChatInputBar(
                 }
                 if (showSendButton) {
                     IconButton(
-                        onClick = {
-                            val toSend = replyText.trim()
-                            if (toSend.isNotEmpty() || pendingAttachments.isNotEmpty()) {
-                                onSendReply(toSend, true)
-                            }
-                        },
+                        onClick = submitCurrentReply,
                         enabled = canSend,
                         modifier = Modifier.size(40.dp)
                     ) {
@@ -611,4 +648,37 @@ internal fun ChatInputBar(
             }
         }
     }
+}
+
+internal enum class CtrlSpaceKeyAction {
+    NONE,
+    SUBMIT,
+    CONSUME_ONLY
+}
+
+internal fun resolveCtrlSpaceKeyAction(
+    isSpaceKey: Boolean,
+    isCtrlPressed: Boolean,
+    isAltPressed: Boolean,
+    isMetaPressed: Boolean,
+    isShiftPressed: Boolean,
+    isKeyDown: Boolean,
+    isKeyUp: Boolean,
+    repeatCount: Int,
+    canSubmit: Boolean
+): CtrlSpaceKeyAction {
+    if (!isSpaceKey || !isCtrlPressed || isAltPressed || isMetaPressed || isShiftPressed) {
+        return CtrlSpaceKeyAction.NONE
+    }
+    if (isKeyDown) {
+        return if (repeatCount == 0 && canSubmit) {
+            CtrlSpaceKeyAction.SUBMIT
+        } else {
+            CtrlSpaceKeyAction.CONSUME_ONLY
+        }
+    }
+    if (isKeyUp) {
+        return CtrlSpaceKeyAction.CONSUME_ONLY
+    }
+    return CtrlSpaceKeyAction.NONE
 }
