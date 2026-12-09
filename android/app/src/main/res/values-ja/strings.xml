@@ -107,6 +107,10 @@
     <string name="shortcut_field_action">動作</string>
     <string name="shortcut_action_input">入力欄に挿入</string>
     <string name="shortcut_action_send">即送信</string>
+    <string name="shortcut_action_prev_session">前セッション</string>
+    <string name="shortcut_action_next_session">次セッション</string>
+    <string name="shortcut_action_prev_session_short">前</string>
+    <string name="shortcut_action_next_session_short">次</string>
     <string name="settings_section_shortcuts">返信ショートカット</string>
     <string name="settings_shortcuts_per_row">1行あたりのボタン数（均等割付）</string>
     <string name="settings_shortcuts_hint">返信欄のボタンを長押ししても編集・追加できます。</string>

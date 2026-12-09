@@ -110,15 +110,22 @@ fun ShortcutGridBar(
                 ) {
                     rowItems.forEach { item ->
                         val isSend = item.action == ShortcutActionType.SEND_TEXT
-                        val containerColor = if (isSend) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surface
+                        val isSessionNav = item.action == ShortcutActionType.PREV_SESSION ||
+                            item.action == ShortcutActionType.NEXT_SESSION
+                        val containerColor = when {
+                            isSend -> MaterialTheme.colorScheme.secondaryContainer
+                            isSessionNav -> MaterialTheme.colorScheme.tertiaryContainer
+                            else -> MaterialTheme.colorScheme.surface
                         }
-                        val contentColor = if (isSend) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
+                        val contentColor = when {
+                            isSend -> MaterialTheme.colorScheme.onSecondaryContainer
+                            isSessionNav -> MaterialTheme.colorScheme.onTertiaryContainer
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                        val fallbackLabel = when (item.action) {
+                            ShortcutActionType.PREV_SESSION -> stringResource(R.string.shortcut_action_prev_session_short)
+                            ShortcutActionType.NEXT_SESSION -> stringResource(R.string.shortcut_action_next_session_short)
+                            else -> item.text
                         }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -140,9 +147,9 @@ fun ShortcutGridBar(
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             ) {
                                 Text(
-                                    text = item.label.ifBlank { item.text },
+                                    text = item.label.ifBlank { fallbackLabel },
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isSend) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontWeight = if (isSend || isSessionNav) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -158,6 +165,7 @@ fun ShortcutGridBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShortcutEditDialog(
     initial: ReplyShortcut?,
@@ -169,6 +177,9 @@ fun ShortcutEditDialog(
     var label by remember(initial) { mutableStateOf(initial?.label.orEmpty()) }
     var text by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
     var action by remember(initial) { mutableStateOf(initial?.action ?: ShortcutActionType.INPUT_TEXT) }
+    val isSessionNav = action == ShortcutActionType.PREV_SESSION || action == ShortcutActionType.NEXT_SESSION
+    val defaultPrevLabel = stringResource(R.string.shortcut_action_prev_session_short)
+    val defaultNextLabel = stringResource(R.string.shortcut_action_next_session_short)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -185,22 +196,34 @@ fun ShortcutEditDialog(
                     value = label,
                     onValueChange = { label = it },
                     label = { Text(stringResource(R.string.shortcut_field_label)) },
+                    placeholder = if (isSessionNav) {
+                        {
+                            Text(
+                                if (action == ShortcutActionType.PREV_SESSION) defaultPrevLabel else defaultNextLabel
+                            )
+                        }
+                    } else null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = { Text(stringResource(R.string.shortcut_field_text)) },
-                    minLines = 1,
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (!isSessionNav) {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        label = { Text(stringResource(R.string.shortcut_field_text)) },
+                        minLines = 1,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Text(
                     text = stringResource(R.string.shortcut_field_action),
                     style = MaterialTheme.typography.labelMedium
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     FilterChip(
                         selected = action == ShortcutActionType.INPUT_TEXT,
                         onClick = { action = ShortcutActionType.INPUT_TEXT },
@@ -210,6 +233,16 @@ fun ShortcutEditDialog(
                         selected = action == ShortcutActionType.SEND_TEXT,
                         onClick = { action = ShortcutActionType.SEND_TEXT },
                         label = { Text(stringResource(R.string.shortcut_action_send)) }
+                    )
+                    FilterChip(
+                        selected = action == ShortcutActionType.PREV_SESSION,
+                        onClick = { action = ShortcutActionType.PREV_SESSION },
+                        label = { Text(stringResource(R.string.shortcut_action_prev_session)) }
+                    )
+                    FilterChip(
+                        selected = action == ShortcutActionType.NEXT_SESSION,
+                        onClick = { action = ShortcutActionType.NEXT_SESSION },
+                        label = { Text(stringResource(R.string.shortcut_action_next_session)) }
                     )
                 }
                 if (onRequestAddNew != null) {
@@ -231,9 +264,14 @@ fun ShortcutEditDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val cleanText = text.trim()
-                    val cleanLabel = label.trim().ifBlank { cleanText }
-                    if (cleanText.isNotEmpty()) {
+                    val cleanText = if (isSessionNav) "" else text.trim()
+                    val fallbackLabel = when (action) {
+                        ShortcutActionType.PREV_SESSION -> defaultPrevLabel
+                        ShortcutActionType.NEXT_SESSION -> defaultNextLabel
+                        else -> cleanText
+                    }
+                    val cleanLabel = label.trim().ifBlank { fallbackLabel }
+                    if (isSessionNav || cleanText.isNotEmpty()) {
                         val updated = ReplyShortcut(
                             id = initial?.id ?: "sc-${System.currentTimeMillis()}",
                             label = cleanLabel,
@@ -243,7 +281,7 @@ fun ShortcutEditDialog(
                         onSave(updated)
                     }
                 },
-                enabled = text.isNotBlank()
+                enabled = isSessionNav || text.isNotBlank()
             ) {
                 Text(stringResource(R.string.settings_save))
             }
@@ -406,13 +444,21 @@ fun ShortcutSettingsSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val actionLabelRes = when (item.action) {
+                        ShortcutActionType.SEND_TEXT -> R.string.shortcut_action_send
+                        ShortcutActionType.PREV_SESSION -> R.string.shortcut_action_prev_session
+                        ShortcutActionType.NEXT_SESSION -> R.string.shortcut_action_next_session
+                        ShortcutActionType.INPUT_TEXT -> R.string.shortcut_action_input
+                    }
+                    val badgeColor = when (item.action) {
+                        ShortcutActionType.SEND_TEXT -> MaterialTheme.colorScheme.secondaryContainer
+                        ShortcutActionType.PREV_SESSION,
+                        ShortcutActionType.NEXT_SESSION -> MaterialTheme.colorScheme.tertiaryContainer
+                        ShortcutActionType.INPUT_TEXT -> MaterialTheme.colorScheme.surfaceVariant
+                    }
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = if (item.action == ShortcutActionType.SEND_TEXT) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
+                        color = badgeColor,
                         modifier = Modifier.width(56.dp)
                     ) {
                         Box(
@@ -420,7 +466,7 @@ fun ShortcutSettingsSection(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = item.label,
+                                text = item.label.ifBlank { stringResource(actionLabelRes) },
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -429,19 +475,13 @@ fun ShortcutSettingsSection(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = item.text,
+                            text = item.text.ifBlank { stringResource(actionLabelRes) },
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = stringResource(
-                                if (item.action == ShortcutActionType.SEND_TEXT) {
-                                    R.string.shortcut_action_send
-                                } else {
-                                    R.string.shortcut_action_input
-                                }
-                            ),
+                            text = stringResource(actionLabelRes),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

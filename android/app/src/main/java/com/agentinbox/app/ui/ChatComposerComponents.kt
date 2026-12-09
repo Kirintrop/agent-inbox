@@ -74,6 +74,8 @@ internal fun NewSessionPane(
     onLoadModels: (String) -> Unit,
     onCreateSession: (agent: String, prompt: String, workspace: String?, model: String?, contextLength: Int?, reasoningEffort: String?, clearDraft: Boolean) -> Unit,
     onUpdateShortcuts: (List<ReplyShortcut>) -> Unit,
+    onSelectPreviousSession: () -> Unit,
+    onSelectNextSession: () -> Unit,
     onUploadAttachment: (Uri) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onBrowseWorkspaces: (String?) -> Unit,
@@ -338,6 +340,8 @@ internal fun NewSessionPane(
             pendingAttachments = state.pendingAttachmentsFor(NEW_SESSION_THREAD_ID),
             isUploadingAttachment = state.isUploadingAttachment,
             onUpdateShortcuts = onUpdateShortcuts,
+            onSelectPreviousSession = onSelectPreviousSession,
+            onSelectNextSession = onSelectNextSession,
             onUploadAttachment = onUploadAttachment,
             onRemoveAttachment = onRemoveAttachment
         )
@@ -363,6 +367,8 @@ internal fun ChatInputBar(
     pendingAttachments: List<UploadResponse>,
     isUploadingAttachment: Boolean,
     onUpdateShortcuts: (List<ReplyShortcut>) -> Unit,
+    onSelectPreviousSession: () -> Unit,
+    onSelectNextSession: () -> Unit,
     onUploadAttachment: (Uri) -> Unit,
     onRemoveAttachment: (String) -> Unit
 ) {
@@ -481,6 +487,12 @@ internal fun ChatInputBar(
                             if ((!isRunning || allowSendWhileRunning) && !isSendingReply && !isRewinding) {
                                 onSendReply(sc.text, false)
                             }
+                        }
+                        ShortcutActionType.PREV_SESSION -> {
+                            onSelectPreviousSession()
+                        }
+                        ShortcutActionType.NEXT_SESSION -> {
+                            onSelectNextSession()
                         }
                     }
                 },

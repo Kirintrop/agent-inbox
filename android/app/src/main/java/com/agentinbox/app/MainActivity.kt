@@ -141,6 +141,8 @@ class MainActivity : ComponentActivity() {
                             onSearchChange = { viewModel.updateSearchQuery(it) },
                             onFilterChange = { viewModel.updateFilter(it) },
                             onSelectThread = { viewModel.selectThread(it) },
+                            onSelectPreviousSession = { viewModel.selectPreviousThread() },
+                            onSelectNextSession = { viewModel.selectNextThread() },
                             onToggleStar = { viewModel.toggleStar(it) },
                             onToggleUnread = { viewModel.toggleUnread(it) },
                             onToggleArchive = { viewModel.toggleArchive(it) },

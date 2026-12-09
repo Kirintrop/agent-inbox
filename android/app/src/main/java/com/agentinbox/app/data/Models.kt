@@ -208,14 +208,16 @@ data class UploadResponse(
 @Serializable
 enum class ShortcutActionType {
     INPUT_TEXT,
-    SEND_TEXT
+    SEND_TEXT,
+    PREV_SESSION,
+    NEXT_SESSION
 }
 
 @Serializable
 data class ReplyShortcut(
     val id: String,
     val label: String,
-    val text: String,
+    val text: String = "",
     val action: ShortcutActionType = ShortcutActionType.INPUT_TEXT
 )
 

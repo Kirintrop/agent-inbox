@@ -150,8 +150,8 @@ class SavedWorkspacePref(BaseModel):
 class ReplyShortcutPref(BaseModel):
     id: str
     label: str
-    text: str
-    action: Literal["INPUT_TEXT", "SEND_TEXT"] = "INPUT_TEXT"
+    text: str = ""
+    action: Literal["INPUT_TEXT", "SEND_TEXT", "PREV_SESSION", "NEXT_SESSION"] = "INPUT_TEXT"
 
 
 class UserPreferences(BaseModel):

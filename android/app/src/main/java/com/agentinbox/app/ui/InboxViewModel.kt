@@ -99,6 +99,21 @@ data class InboxUiState(
     }
 }
 
+internal fun resolveAdjacentThreadId(
+    threads: List<ThreadSummary>,
+    currentThreadId: String?,
+    delta: Int
+): String? {
+    if (threads.isEmpty() || delta == 0) return null
+    val currentIndex = currentThreadId?.let { id -> threads.indexOfFirst { it.id == id } } ?: -1
+    if (currentIndex < 0) {
+        return threads.firstOrNull()?.id
+    }
+    val targetIndex = currentIndex + delta
+    if (targetIndex !in threads.indices) return null
+    return threads[targetIndex].id
+}
+
 class InboxViewModel(application: Application) : AndroidViewModel(application) {
     private val store = AppStore(application)
     private val json = Json { ignoreUnknownKeys = true }
@@ -485,6 +500,26 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 handleApiError(err, stopDetailLoading = true)
             }
         }
+    }
+
+    fun selectPreviousThread() {
+        val state = _uiState.value
+        val targetId = resolveAdjacentThreadId(
+            threads = state.filteredThreads(),
+            currentThreadId = state.selectedThreadId,
+            delta = -1
+        ) ?: return
+        selectThread(targetId)
+    }
+
+    fun selectNextThread() {
+        val state = _uiState.value
+        val targetId = resolveAdjacentThreadId(
+            threads = state.filteredThreads(),
+            currentThreadId = state.selectedThreadId,
+            delta = 1
+        ) ?: return
+        selectThread(targetId)
     }
 
     fun toggleStar(thread: ThreadSummary) {

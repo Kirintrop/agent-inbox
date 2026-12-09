@@ -40,7 +40,18 @@ def test_preferences_put_and_get_roundtrip(client):
                 "label": "OK",
                 "text": "OKです",
                 "action": "SEND_TEXT",
-            }
+            },
+            {
+                "id": "sc-2",
+                "label": "前",
+                "text": "",
+                "action": "PREV_SESSION",
+            },
+            {
+                "id": "sc-3",
+                "label": "次",
+                "action": "NEXT_SESSION",
+            },
         ],
     }
     res_put = client.put("/api/v1/preferences", json=payload, headers=headers)
@@ -51,8 +62,11 @@ def test_preferences_put_and_get_roundtrip(client):
     assert len(saved["saved_workspaces"]) == 1
     assert saved["saved_workspaces"][0]["alias"] == "Inbox"
     assert saved["saved_workspaces"][0]["pinned"] is True
-    assert len(saved["shortcuts"]) == 1
+    assert len(saved["shortcuts"]) == 3
     assert saved["shortcuts"][0]["action"] == "SEND_TEXT"
+    assert saved["shortcuts"][1]["action"] == "PREV_SESSION"
+    assert saved["shortcuts"][2]["action"] == "NEXT_SESSION"
+    assert saved["shortcuts"][2]["text"] == ""
     assert isinstance(saved["updated_at"], float)
 
     res_get = client.get("/api/v1/preferences", headers=headers)
