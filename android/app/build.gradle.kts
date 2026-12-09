@@ -112,6 +112,10 @@ dependencies {
     // Google Code Scanner (no camera permission needed)
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
+    // Google Play In-App Updates (Play flavor only)
+    "playImplementation"("com.google.android.play:app-update:2.1.0")
+    "playImplementation"("com.google.android.play:app-update-ktx:2.1.0")
+
     // Jetpack Glance AppWidget
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")

@@ -303,14 +303,24 @@ fun InboxScreen(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val bannerLabel = when {
+                                upd.versionName == "ready" -> "Update downloaded — restart to apply"
+                                upd.versionName.startsWith("build ") -> "Update (${upd.versionName}) available"
+                                else -> "Update v${upd.versionName} available"
+                            }
+                            val actionLabel = when {
+                                state.isUpdating -> "Downloading..."
+                                upd.versionName == "ready" -> "Restart"
+                                else -> "Install"
+                            }
                             Text(
-                                text = "Update v${upd.versionName} available",
+                                text = bannerLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = onInstallUpdate, enabled = !state.isUpdating) {
-                                Text(if (state.isUpdating) "Downloading..." else "Install")
+                                Text(actionLabel)
                             }
                         }
                     }

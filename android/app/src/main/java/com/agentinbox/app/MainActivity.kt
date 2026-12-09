@@ -19,6 +19,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.agentinbox.app.data.AppVersionInfo
+import com.agentinbox.app.data.PlayUpdateController
+import com.agentinbox.app.data.PlayUpdateUiState
 import com.agentinbox.app.data.ThemeMode
 import com.agentinbox.app.ui.InboxScreen
 import com.agentinbox.app.ui.InboxViewModel
@@ -27,13 +30,39 @@ import com.agentinbox.app.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: InboxViewModel by viewModels()
+    private lateinit var playUpdateController: PlayUpdateController
+    private val playUpdateState = mutableStateOf(
+        PlayUpdateUiState(isSupported = !BuildConfig.ENABLE_SELF_UPDATE)
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        playUpdateController = PlayUpdateController(this) { next ->
+            playUpdateState.value = next
+        }
+        if (!BuildConfig.ENABLE_SELF_UPDATE) {
+            playUpdateController.checkForUpdate(silent = true)
+        }
         handleIncomingIntent(intent)
 
         setContent {
-            val state by viewModel.uiState.collectAsState()
+            val baseState by viewModel.uiState.collectAsState()
+            val playState = playUpdateState.value
+            val state = if (!BuildConfig.ENABLE_SELF_UPDATE) {
+                val playUpdateInfo = playState.availableVersionCode?.let { code ->
+                    AppVersionInfo(
+                        versionCode = code,
+                        versionName = if (playState.isDownloaded) "ready" else "build $code"
+                    )
+                }
+                baseState.copy(
+                    availableUpdate = playUpdateInfo,
+                    isUpdating = playState.isDownloading,
+                    errorMessage = baseState.errorMessage ?: playState.message
+                )
+            } else {
+                baseState
+            }
             val useDarkTheme = when (state.settings.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
@@ -79,13 +108,28 @@ class MainActivity : ComponentActivity() {
                             onRemoveWorkspace = { viewModel.removeSavedWorkspace(it) },
                             onShortcutsChange = { viewModel.updateReplyShortcuts(it) },
                             onShortcutsPerRowChange = { viewModel.updateShortcutsPerRow(it) },
-                            onCheckUpdate = { viewModel.checkForUpdate(silent = false) },
-                            onInstallUpdate = { viewModel.installUpdate() },
+                            onCheckUpdate = {
+                                if (BuildConfig.ENABLE_SELF_UPDATE) {
+                                    viewModel.checkForUpdate(silent = false)
+                                } else {
+                                    playUpdateController.checkForUpdate(silent = false)
+                                }
+                            },
+                            onInstallUpdate = {
+                                if (BuildConfig.ENABLE_SELF_UPDATE) {
+                                    viewModel.installUpdate()
+                                } else {
+                                    playUpdateController.startOrCompleteUpdate()
+                                }
+                            },
                             onDisconnect = {
                                 showSettings = false
                                 viewModel.disconnect()
                             },
-                            onClearError = { viewModel.clearError() }
+                            onClearError = {
+                                viewModel.clearError()
+                                playUpdateController.clearMessage()
+                            }
                         )
                     }
                     else -> {
@@ -100,9 +144,24 @@ class MainActivity : ComponentActivity() {
                             onToggleStar = { viewModel.toggleStar(it) },
                             onToggleUnread = { viewModel.toggleUnread(it) },
                             onToggleArchive = { viewModel.toggleArchive(it) },
-                            onClearError = { viewModel.clearError() },
-                            onCheckUpdate = { viewModel.checkForUpdate(silent = false) },
-                            onInstallUpdate = { viewModel.installUpdate() },
+                            onClearError = {
+                                viewModel.clearError()
+                                playUpdateController.clearMessage()
+                            },
+                            onCheckUpdate = {
+                                if (BuildConfig.ENABLE_SELF_UPDATE) {
+                                    viewModel.checkForUpdate(silent = false)
+                                } else {
+                                    playUpdateController.checkForUpdate(silent = false)
+                                }
+                            },
+                            onInstallUpdate = {
+                                if (BuildConfig.ENABLE_SELF_UPDATE) {
+                                    viewModel.installUpdate()
+                                } else {
+                                    playUpdateController.startOrCompleteUpdate()
+                                }
+                            },
                             onSendReply = { text, clearDraft -> viewModel.sendReply(text, clearDraft) },
                             onDraftChange = { threadId, text -> viewModel.updateDraft(threadId, text) },
                             onCancelRun = { viewModel.cancelActiveRun() },
@@ -131,10 +190,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!BuildConfig.ENABLE_SELF_UPDATE) {
+            playUpdateController.onResume()
+        }
         if (viewModel.uiState.value.auth != null) {
             viewModel.refreshThreads()
             viewModel.syncPreferencesFromServer()
         }
+    }
+
+    override fun onDestroy() {
+        if (::playUpdateController.isInitialized) {
+            playUpdateController.destroy()
+        }
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

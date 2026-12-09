@@ -430,35 +430,36 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (BuildConfig.ENABLE_SELF_UPDATE) {
-                        val update = state.availableUpdate
-                        if (update != null) {
-                            Button(
-                                onClick = onInstallUpdate,
-                                enabled = !state.isUpdating
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.SystemUpdate,
-                                    contentDescription = null
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    if (state.isUpdating) {
-                                        "Downloading..."
-                                    } else {
+                    val update = state.availableUpdate
+                    if (update != null) {
+                        Button(
+                            onClick = onInstallUpdate,
+                            enabled = !state.isUpdating
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                when {
+                                    state.isUpdating -> "Downloading..."
+                                    update.versionName == "ready" -> "Restart to apply update"
+                                    update.versionName.startsWith("build ") ->
+                                        "${stringResource(R.string.settings_install_update)} (${update.versionName})"
+                                    else ->
                                         "${stringResource(R.string.settings_install_update)} (v${update.versionName})"
-                                    }
-                                )
-                            }
-                        } else {
-                            OutlinedButton(onClick = onCheckUpdate) {
-                                Icon(
-                                    imageVector = Icons.Default.SystemUpdate,
-                                    contentDescription = null
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.settings_check_update))
-                            }
+                                }
+                            )
+                        }
+                    } else {
+                        OutlinedButton(onClick = onCheckUpdate) {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.settings_check_update))
                         }
                     }
 
