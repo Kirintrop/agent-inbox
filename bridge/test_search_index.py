@@ -227,6 +227,69 @@ def test_search_threads_cross_and_and_snippet(tmp_path, monkeypatch):
 
 
 
+def test_search_hermes_term_includes_gemini_role():
+    import bridge.agent_inbox_bridge.search_index as search_index
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        db_path = os.path.join(tmp_dir, "test_gemini.db")
+        conn = sqlite3.connect(db_path)
+        conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, content TEXT, active INTEGER, role TEXT)")
+        conn.execute("CREATE VIRTUAL TABLE messages_fts_trigram USING fts5(content, tokenize='trigram')")
+        conn.execute("INSERT INTO messages VALUES (1, 's_gem', 'Gemini wireless_note here', 1, 'gemini')")
+        conn.execute("INSERT INTO messages_fts_trigram (rowid, content) VALUES (1, 'Gemini wireless_note here')")
+        conn.commit()
+        conn.close()
+
+        # FTS5 (>= 3 chars)
+        res_fts = search_index.search_hermes_term("wireless", db_path)
+        assert "hermes:s_gem" in res_fts
+
+        # LIKE fallback (< 3 chars)
+        res_like = search_index.search_hermes_term("ge", db_path)
+        assert "hermes:s_gem" in res_like
+
+        # Underscore literal match via _like_pattern (should not act as wildcard)
+        res_us = search_index.search_hermes_term("wireless_note", db_path)
+        assert "hermes:s_gem" in res_us
+
+
+def test_agy_search_index_removes_stale_fts_entries_on_update():
+    import bridge.agent_inbox_bridge.search_index as search_index
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        brain_dir = os.path.join(tmp_dir, "brain")
+        search_db = os.path.join(tmp_dir, "search.db")
+        logs_dir = os.path.join(brain_dir, "conv_update", ".system_generated", "logs")
+        os.makedirs(logs_dir, exist_ok=True)
+
+        transcript_file = os.path.join(logs_dir, "transcript.jsonl")
+        with open(transcript_file, "w", encoding="utf-8") as f:
+            f.write('{"type":"USER_INPUT","content":"oldkeyword123 alpha"}\n')
+
+        index = search_index.AgySearchIndex(search_db)
+        stats1 = index.sync(brain_dir)
+        assert stats1["indexed"] == 1
+        assert "agy:conv_update" in index.search_term("oldkeyword123", auto_sync=False)
+
+        with open(transcript_file, "w", encoding="utf-8") as f:
+            f.write('{"type":"USER_INPUT","content":"newkeyword456 beta extra"}\n')
+        st = os.stat(transcript_file)
+        os.utime(transcript_file, (st.st_atime + 10, st.st_mtime + 10))
+
+        stats2 = index.sync(brain_dir)
+        assert stats2["indexed"] == 1
+        assert "agy:conv_update" in index.search_term("newkeyword456", auto_sync=False)
+        assert index.search_term("oldkeyword123", auto_sync=False) == {}
+
+        # Verify raw FTS table also has zero stale rows for oldkeyword123
+        conn = sqlite3.connect(search_db)
+        stale_cnt = conn.execute(
+            'SELECT COUNT(*) FROM agy_docs_fts WHERE agy_docs_fts MATCH \'\"oldkeyword123\"\''
+        ).fetchone()[0]
+        conn.close()
+        assert stale_cnt == 0
+
+
 if __name__ == "__main__":
     # Run tests manually if needed
     pass

@@ -103,7 +103,7 @@ def search_hermes_term(term: str, db_path: Optional[str] = None) -> Dict[str, st
                     JOIN messages m ON m.id = f.rowid
                     WHERE messages_fts_trigram MATCH ?
                       AND m.active = 1
-                      AND m.role IN ('user', 'assistant')
+                      AND m.role IN ('user', 'assistant', 'gemini')
                     ORDER BY m.id DESC
                     """,
                     (_fts_phrase(term),)
@@ -133,11 +133,11 @@ def search_hermes_term(term: str, db_path: Optional[str] = None) -> Dict[str, st
             SELECT session_id, content
             FROM messages
             WHERE active = 1
-              AND role IN ('user', 'assistant')
+              AND role IN ('user', 'assistant', 'gemini')
               AND lower(content) LIKE ? ESCAPE '\\'
             ORDER BY id DESC
             """,
-            (f"%{re.escape(term)}%",)
+            (_like_pattern(term),)
         )
         
         results = {}
@@ -152,6 +152,11 @@ def search_hermes_term(term: str, db_path: Optional[str] = None) -> Dict[str, st
     
     except Exception:
         return {}
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 def default_search_db_path() -> str:
     """Get default search DB path."""
@@ -281,8 +286,8 @@ class AgySearchIndex:
             # Remove files that no longer exist
             for cid in list(indexed_files.keys()):
                 if not os.path.exists(os.path.join(brain_dir, cid, ".system_generated", "logs", "transcript.jsonl")):
-                    conn.execute("DELETE FROM agy_docs WHERE conversation_id = ?", (cid,))
                     conn.execute("DELETE FROM agy_docs_fts WHERE rowid IN (SELECT id FROM agy_docs WHERE conversation_id = ?)", (cid,))
+                    conn.execute("DELETE FROM agy_docs WHERE conversation_id = ?", (cid,))
                     conn.execute("DELETE FROM indexed_files WHERE conversation_id = ?", (cid,))
                     removed += 1
             
@@ -304,8 +309,8 @@ class AgySearchIndex:
                         continue
                 
                 # Remove old records and insert new ones
-                conn.execute("DELETE FROM agy_docs WHERE conversation_id = ?", (cid,))
                 conn.execute("DELETE FROM agy_docs_fts WHERE rowid IN (SELECT id FROM agy_docs WHERE conversation_id = ?)", (cid,))
+                conn.execute("DELETE FROM agy_docs WHERE conversation_id = ?", (cid,))
                 conn.execute("DELETE FROM indexed_files WHERE conversation_id = ?", (cid,))
                 
                 # Insert new docs
