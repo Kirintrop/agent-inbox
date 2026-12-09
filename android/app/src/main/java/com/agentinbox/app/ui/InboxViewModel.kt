@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import java.text.Normalizer
 
 const val NEW_SESSION_THREAD_ID = "__new_session__"
 
@@ -56,6 +57,8 @@ data class InboxUiState(
     val isLoadingDetail: Boolean = false,
     val isPairing: Boolean = false,
     val searchQuery: String = "",
+    val searchResults: List<ThreadSummary>? = null,
+    val isSearching: Boolean = false,
     val filter: InboxFilter = InboxFilter.ALL,
     val errorMessage: String? = null,
     val availableUpdate: AppVersionInfo? = null,
@@ -80,19 +83,32 @@ data class InboxUiState(
     }
 
     fun filteredThreads(): List<ThreadSummary> {
-        val q = searchQuery.trim().lowercase()
-        return threads.filter { t ->
+        val trimmed = searchQuery.trim()
+        val useServerResults = trimmed.isNotEmpty() && searchResults != null
+        val source = if (useServerResults) searchResults.orEmpty() else threads
+        val terms = if (useServerResults || trimmed.isEmpty()) {
+            emptyList()
+        } else {
+            Normalizer.normalize(trimmed, Normalizer.Form.NFKC)
+                .lowercase()
+                .split(Regex("\\s+"))
+                .filter { it.isNotEmpty() }
+        }
+        return source.filter { t ->
             val matchFilter = when (filter) {
                 InboxFilter.ALL -> !t.archived
                 InboxFilter.UNREAD -> !t.archived && t.unread
                 InboxFilter.STARRED -> !t.archived && t.starred
                 InboxFilter.ARCHIVED -> t.archived
             }
-            val matchQuery = if (q.isEmpty()) true else {
-                t.title.lowercase().contains(q) ||
-                    t.snippet.lowercase().contains(q) ||
-                    t.agent.lowercase().contains(q) ||
-                    t.workspace.lowercase().contains(q)
+            val matchQuery = if (terms.isEmpty()) {
+                true
+            } else {
+                val haystack = Normalizer.normalize(
+                    "${t.title} ${t.snippet} ${t.agent} ${t.workspace}",
+                    Normalizer.Form.NFKC
+                ).lowercase()
+                terms.all { haystack.contains(it) }
             }
             matchFilter && matchQuery
         }
@@ -122,6 +138,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<InboxUiState> = _uiState.asStateFlow()
     private var replyPollJob: Job? = null
     private var draftSaveJob: Job? = null
+    private var searchJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -827,7 +844,51 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    searchQuery = query,
+                    searchResults = null,
+                    isSearching = false
+                )
+            }
+            return
+        }
+        val auth = _uiState.value.auth
+        _uiState.update {
+            it.copy(
+                searchQuery = query,
+                isSearching = auth != null
+            )
+        }
+        if (auth == null) return
+        searchJob = viewModelScope.launch {
+            delay(300)
+            runCatching {
+                BridgeApiClient.getThreads(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    q = trimmed,
+                    includeArchived = true,
+                    limit = 150
+                )
+            }.onSuccess { res ->
+                if (_uiState.value.searchQuery.trim() == trimmed) {
+                    _uiState.update {
+                        it.copy(
+                            searchResults = res.items,
+                            isSearching = false
+                        )
+                    }
+                }
+            }.onFailure {
+                if (_uiState.value.searchQuery.trim() == trimmed) {
+                    _uiState.update { it.copy(isSearching = false) }
+                }
+            }
+        }
     }
 
     fun updateFilter(filter: InboxFilter) {

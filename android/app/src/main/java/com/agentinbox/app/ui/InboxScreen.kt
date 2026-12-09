@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -478,7 +479,7 @@ private fun ThreadListPane(
     onToggleArchive: (ThreadSummary) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val visibleThreads = remember(state.threads, state.searchQuery, state.filter) {
+    val visibleThreads = remember(state.threads, state.searchResults, state.searchQuery, state.filter) {
         state.filteredThreads()
     }
 
@@ -487,6 +488,18 @@ private fun ThreadListPane(
             value = state.searchQuery,
             onValueChange = onSearchChange,
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (state.isSearching) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else if (state.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onSearchChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = null)
+                    }
+                }
+            },
             placeholder = { Text(stringResource(R.string.search_hint)) },
             singleLine = true,
             modifier = Modifier
