@@ -37,6 +37,7 @@ from .models import (
     UploadResponse,
 )
 from .detector import detect_agents, get_enabled_agents
+from .search_index import search_threads
 from .state_store import StateStore
 from .uploads import resolve_uploaded_file, save_uploaded_bytes
 
@@ -519,10 +520,7 @@ def list_threads(
     if status:
         threads = [t for t in threads if t.status == status]
     if q:
-        ql = q.lower()
-        threads = [
-            t for t in threads if ql in t.title.lower() or ql in t.snippet.lower()
-        ]
+        threads = search_threads(threads, q, enabled)
     if unread_only:
         threads = [t for t in threads if t.unread]
     if not include_archived:

@@ -117,6 +117,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("AGY_SUMMARIES_DB", str(agy_db))
     monkeypatch.setenv("AGY_BRAIN_DIR", str(brain_dir))
     monkeypatch.setenv("AGENT_INBOX_STATE_DB", str(state_db))
+    monkeypatch.setenv("AGENT_INBOX_SEARCH_DB", str(tmp_path / "search_index.db"))
 
     return TestClient(app)
 
@@ -180,6 +181,20 @@ def test_list_threads_and_filters(client):
     assert r_q.status_code == 200
     assert r_q.json()["total"] == 1
     assert r_q.json()["items"][0]["id"] == "hermes:h1"
+
+    # Full-text body search (Hermes message body only)
+    r_body_h = client.get("/api/v1/threads?q=Check", headers=headers)
+    assert r_body_h.status_code == 200
+    assert r_body_h.json()["total"] == 1
+    assert r_body_h.json()["items"][0]["id"] == "hermes:h1"
+    assert "Check" in r_body_h.json()["items"][0]["snippet"]
+
+    # Cross-field AND search (Agy title + Agy body)
+    r_body_a = client.get("/api/v1/threads?q=Build+there", headers=headers)
+    assert r_body_a.status_code == 200
+    assert r_body_a.json()["total"] == 1
+    assert r_body_a.json()["items"][0]["id"] == "agy:a1"
+    assert "there" in r_body_a.json()["items"][0]["snippet"]
 
     r_unread = client.get("/api/v1/threads?unread_only=true", headers=headers)
     assert r_unread.status_code == 200
