@@ -147,4 +147,9 @@
     <string name="feedback_env_notice">アプリバージョン・Android OS・機種名が自動で添付されます（Bridge URLやトークンは含まれません）。</string>
     <string name="feedback_submit_github">GitHubで報告を作成</string>
     <string name="feedback_browser_fallback">ブラウザを開けませんでした。報告内容をクリップボードにコピーしました。</string>
+    <string name="in_chat_search">スレッド内を検索</string>
+    <string name="in_chat_search_hint">メッセージを検索…</string>
+    <string name="in_chat_search_prev">前の該当箇所</string>
+    <string name="in_chat_search_next">次の該当箇所</string>
+    <string name="in_chat_search_close">検索を閉じる</string>
 </resources>

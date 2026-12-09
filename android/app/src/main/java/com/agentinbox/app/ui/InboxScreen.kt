@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,7 +36,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import java.text.Normalizer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -369,6 +372,7 @@ fun InboxScreen(
                         } else {
                             ThreadDetailPane(
                                 detail = state.selectedDetail,
+                                initialSearchQuery = state.searchQuery,
                                 replyText = state.selectedDetail?.id?.let { state.drafts[it] }.orEmpty(),
                                 onReplyTextChange = { text -> state.selectedDetail?.id?.let { id -> onDraftChange(id, text) } },
                                 isLoading = state.isLoadingDetail,
@@ -433,6 +437,7 @@ fun InboxScreen(
                         else -> {
                             ThreadDetailPane(
                                 detail = state.selectedDetail,
+                                initialSearchQuery = state.searchQuery,
                                 replyText = state.selectedDetail?.id?.let { state.drafts[it] }.orEmpty(),
                                 onReplyTextChange = { text -> state.selectedDetail?.id?.let { id -> onDraftChange(id, text) } },
                                 isLoading = state.isLoadingDetail,
@@ -662,15 +667,28 @@ private fun ThreadListRow(
             Spacer(modifier = Modifier.width(12.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                AgentBadge(agent = thread.agent)
-                if (!showAvatar) {
-                    StatusDot(status = thread.status)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AgentBadge(agent = thread.agent)
+            if (thread.archived) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.filter_archived),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
                 }
-                Spacer(modifier = Modifier.weight(1f))
+            }
+            if (!showAvatar) {
+                StatusDot(status = thread.status)
+            }
+            Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = formatShortTime(thread.updatedAt),
                     style = MaterialTheme.typography.labelSmall,
@@ -716,9 +734,41 @@ private fun ThreadListRow(
     }
 }
 
+internal fun parseInChatSearchTerms(query: String): List<String> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return emptyList()
+    return Normalizer.normalize(trimmed, Normalizer.Form.NFKC)
+        .lowercase()
+        .split(Regex("\\s+"))
+        .filter { it.isNotEmpty() }
+        .distinct()
+}
+
+internal fun findMatchingMessageIndices(
+    messages: List<ThreadMessage>,
+    query: String
+): List<Int> {
+    val terms = parseInChatSearchTerms(query)
+    if (terms.isEmpty()) return emptyList()
+
+    val normalizedContents = messages.map { msg ->
+        Normalizer.normalize(msg.content, Normalizer.Form.NFKC).lowercase()
+    }
+    val andMatches = normalizedContents.mapIndexedNotNull { idx, content ->
+        if (terms.all { content.contains(it) }) idx else null
+    }
+    if (andMatches.isNotEmpty() || terms.size == 1) {
+        return andMatches
+    }
+    return normalizedContents.mapIndexedNotNull { idx, content ->
+        if (terms.any { content.contains(it) }) idx else null
+    }
+}
+
 @Composable
 private fun ThreadDetailPane(
     detail: ThreadDetail?,
+    initialSearchQuery: String = "",
     replyText: String,
     onReplyTextChange: (String) -> Unit,
     isLoading: Boolean,
@@ -777,6 +827,21 @@ private fun ThreadDetailPane(
         messageCount = detail.messageCount
     )
 
+    var showInChatSearch by remember(detail.id) { mutableStateOf(initialSearchQuery.isNotBlank()) }
+    var inChatQuery by remember(detail.id) { mutableStateOf(initialSearchQuery) }
+    val activeHighlightTerms = remember(showInChatSearch, inChatQuery) {
+        if (showInChatSearch) parseInChatSearchTerms(inChatQuery) else emptyList()
+    }
+    val matchedIndices = remember(detail.messages, showInChatSearch, inChatQuery) {
+        if (showInChatSearch) findMatchingMessageIndices(detail.messages, inChatQuery) else emptyList()
+    }
+    var currentMatchPos by remember(detail.id, showInChatSearch, inChatQuery) {
+        mutableStateOf(if (matchedIndices.isNotEmpty()) matchedIndices.lastIndex else 0)
+    }
+    val safeMatchPos = if (matchedIndices.isEmpty()) 0 else currentMatchPos.coerceIn(0, matchedIndices.lastIndex)
+    val currentMatchedMessageIndex = matchedIndices.getOrNull(safeMatchPos)
+    val matchedIndexSet = remember(matchedIndices) { matchedIndices.toSet() }
+
     Column(modifier = modifier) {
         Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -806,6 +871,20 @@ private fun ThreadDetailPane(
                     )
                 }
 
+                IconButton(onClick = {
+                    if (showInChatSearch) {
+                        showInChatSearch = false
+                        inChatQuery = ""
+                    } else {
+                        showInChatSearch = true
+                    }
+                }) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = stringResource(R.string.in_chat_search),
+                        tint = if (showInChatSearch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = onReload) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
@@ -834,6 +913,76 @@ private fun ThreadDetailPane(
             }
         }
 
+        AnimatedVisibility(visible = showInChatSearch) {
+            Surface(
+                tonalElevation = 1.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    OutlinedTextField(
+                        value = inChatQuery,
+                        onValueChange = { inChatQuery = it },
+                        placeholder = { Text(stringResource(R.string.in_chat_search_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (matchedIndices.isEmpty()) "0/0" else "${safeMatchPos + 1}/${matchedIndices.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    IconButton(
+                        onClick = {
+                            if (matchedIndices.isNotEmpty()) {
+                                currentMatchPos = if (safeMatchPos > 0) safeMatchPos - 1 else matchedIndices.lastIndex
+                            }
+                        },
+                        enabled = matchedIndices.size > 1,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ExpandLess,
+                            contentDescription = stringResource(R.string.in_chat_search_prev)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (matchedIndices.isNotEmpty()) {
+                                currentMatchPos = if (safeMatchPos < matchedIndices.lastIndex) safeMatchPos + 1 else 0
+                            }
+                        },
+                        enabled = matchedIndices.size > 1,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ExpandMore,
+                            contentDescription = stringResource(R.string.in_chat_search_next)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            showInChatSearch = false
+                            inChatQuery = ""
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.in_chat_search_close)
+                        )
+                    }
+                }
+            }
+        }
+
         HorizontalDivider()
 
         val listState = rememberLazyListState()
@@ -842,8 +991,14 @@ private fun ThreadDetailPane(
         val density = LocalDensity.current
         val imeBottom = WindowInsets.ime.getBottom(density)
         LaunchedEffect(detail.id, totalItems, imeBottom) {
-            if (totalItems > 0) {
+            if (totalItems > 0 && currentMatchedMessageIndex == null) {
                 listState.scrollToItem(totalItems - 1)
+            }
+        }
+        LaunchedEffect(detail.id, matchedIndices, safeMatchPos) {
+            val targetIdx = matchedIndices.getOrNull(safeMatchPos)
+            if (targetIdx != null && targetIdx in detail.messages.indices) {
+                listState.animateScrollToItem(targetIdx)
             }
         }
 
@@ -890,10 +1045,13 @@ private fun ThreadDetailPane(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(detail.messages, key = { it.id }) { msg ->
+            itemsIndexed(detail.messages, key = { _, msg -> msg.id }) { idx, msg ->
                 MessageItem(
                     message = msg,
                     auth = auth,
+                    highlightTerms = activeHighlightTerms,
+                    isSearchMatch = idx in matchedIndexSet,
+                    isCurrentSearchMatch = idx == currentMatchedMessageIndex,
                     onRewind = if (canRewind && (msg.role == "user" || msg.role == "assistant")) {
                         { rewindTarget = msg }
                     } else null
@@ -962,6 +1120,9 @@ private fun ThreadDetailPane(
 private fun MessageItem(
     message: ThreadMessage,
     auth: AuthConfig? = null,
+    highlightTerms: List<String> = emptyList(),
+    isSearchMatch: Boolean = false,
+    isCurrentSearchMatch: Boolean = false,
     onRewind: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -971,13 +1132,20 @@ private fun MessageItem(
         Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
     }
 
+    val highlightBorder = when {
+        isCurrentSearchMatch -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        isSearchMatch -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        else -> null
+    }
+
     when (message.role) {
         "thinking" -> {
-            var expanded by remember(message.id) { mutableStateOf(false) }
+            var expanded by remember(message.id, isSearchMatch) { mutableStateOf(isSearchMatch) }
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
                 ),
+                border = highlightBorder,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -1018,6 +1186,7 @@ private fun MessageItem(
                             content = message.content,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            highlightTerms = highlightTerms,
                             modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
                         )
                     }
@@ -1025,11 +1194,12 @@ private fun MessageItem(
             }
         }
         "tool", "system" -> {
-            var expanded by remember(message.id) { mutableStateOf(false) }
+            var expanded by remember(message.id, isSearchMatch) { mutableStateOf(isSearchMatch) }
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                 ),
+                border = highlightBorder,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -1074,6 +1244,7 @@ private fun MessageItem(
                         RichMessageContent(
                             content = message.content,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            highlightTerms = highlightTerms,
                             modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
                         )
                     }
@@ -1085,6 +1256,7 @@ private fun MessageItem(
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(14.dp),
+                    border = highlightBorder,
                     modifier = Modifier.fillMaxWidth(0.85f)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -1095,7 +1267,8 @@ private fun MessageItem(
                             RichMessageContent(
                                 content = bodyText,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                highlightTerms = highlightTerms
                             )
                         }
                         // Show attachment view if there are attachments
@@ -1146,6 +1319,7 @@ private fun MessageItem(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(14.dp),
+                    border = highlightBorder,
                     modifier = Modifier.fillMaxWidth(0.92f)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -1156,7 +1330,8 @@ private fun MessageItem(
                             RichMessageContent(
                                 content = bodyText,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                highlightTerms = highlightTerms
                             )
                         }
                         // Show attachment view if there are attachments
@@ -1310,6 +1485,7 @@ private fun RichMessageContent(
     content: String,
     style: TextStyle = MaterialTheme.typography.bodyMedium,
     color: Color = Color.Unspecified,
+    highlightTerms: List<String> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val blocks = remember(content) { parseMessageBlocks(content) }
@@ -1324,7 +1500,8 @@ private fun RichMessageContent(
                         LinkedText(
                             text = block.content,
                             style = style,
-                            color = color
+                            color = color,
+                            highlightTerms = highlightTerms
                         )
                     }
                 }
@@ -1521,11 +1698,14 @@ private fun LinkedText(
     text: String,
     style: TextStyle = MaterialTheme.typography.bodyMedium,
     color: Color = Color.Unspecified,
+    highlightTerms: List<String> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val linkColor = MaterialTheme.colorScheme.primary
-    val annotatedString = remember(text, linkColor, context) {
+    val highlightBg = Color(0xFFFFE082)
+    val highlightFg = Color(0xFF1A1A1A)
+    val annotatedString = remember(text, linkColor, highlightTerms, context) {
         val linkStyle = TextLinkStyles(
             style = SpanStyle(
                 color = linkColor,
@@ -1574,6 +1754,24 @@ private fun LinkedText(
             }
             if (lastIndex < text.length) {
                 append(text.substring(lastIndex))
+            }
+            if (highlightTerms.isNotEmpty()) {
+                val highlightStyle = SpanStyle(
+                    background = highlightBg,
+                    color = highlightFg,
+                    fontWeight = FontWeight.SemiBold
+                )
+                highlightTerms.forEach { term ->
+                    if (term.isNotEmpty()) {
+                        var searchFrom = 0
+                        while (searchFrom < text.length) {
+                            val found = text.indexOf(term, startIndex = searchFrom, ignoreCase = true)
+                            if (found < 0) break
+                            addStyle(highlightStyle, found, found + term.length)
+                            searchFrom = found + term.length
+                        }
+                    }
+                }
             }
         }
     }

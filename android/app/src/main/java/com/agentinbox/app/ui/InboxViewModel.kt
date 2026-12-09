@@ -94,9 +94,10 @@ data class InboxUiState(
                 .split(Regex("\\s+"))
                 .filter { it.isNotEmpty() }
         }
+        val includeArchivedInAll = trimmed.isNotEmpty()
         return source.filter { t ->
             val matchFilter = when (filter) {
-                InboxFilter.ALL -> !t.archived
+                InboxFilter.ALL -> includeArchivedInAll || !t.archived
                 InboxFilter.UNREAD -> !t.archived && t.unread
                 InboxFilter.STARRED -> !t.archived && t.starred
                 InboxFilter.ARCHIVED -> t.archived

@@ -150,4 +150,9 @@
     <string name="feedback_env_notice">App version, Android OS, and device model will be attached automatically. Bridge URL and tokens are never included.</string>
     <string name="feedback_submit_github">Open GitHub Issue</string>
     <string name="feedback_browser_fallback">Could not open browser. Report details copied to clipboard.</string>
+    <string name="in_chat_search">Search in thread</string>
+    <string name="in_chat_search_hint">Search messages...</string>
+    <string name="in_chat_search_prev">Previous match</string>
+    <string name="in_chat_search_next">Next match</string>
+    <string name="in_chat_search_close">Close search</string>
 </resources>
