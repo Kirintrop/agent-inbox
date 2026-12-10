@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 import hashlib
 import json
 import os
+import re
 import socket
 import ipaddress
 import subprocess
@@ -27,6 +28,7 @@ from .models import (
     ThreadCreateRequest,
     ThreadCreateResponse,
     ThreadDetail,
+    ThreadExportResponse,
     ThreadListResponse,
     ThreadReplyRequest,
     ThreadReplyResponse,
@@ -571,6 +573,89 @@ def get_thread(thread_id: str, _auth=Depends(authenticate_user)):
         messages = AgyAdapter.get_messages(summary.external_id)
 
     return ThreadDetail(**summary.model_dump(), messages=messages)
+
+
+def _safe_export_filename(thread_id: str, title: str) -> str:
+    raw = f"{thread_id}_{title or 'thread'}"
+    cleaned = re.sub(r"[^0-9A-Za-z_\-\u3040-\u30ff\u4e00-\u9fff]+", "_", raw).strip("_")
+    cleaned = cleaned[:80] or "thread"
+    return f"{cleaned}.md"
+
+
+def _format_thread_markdown(
+    summary: ThreadSummary,
+    messages: list,
+    include_thinking: bool = False,
+    include_tools: bool = False,
+) -> tuple[str, int]:
+    role_labels = {
+        "user": "User",
+        "assistant": "Assistant",
+        "system": "System",
+        "tool": "Tool",
+        "thinking": "Thinking",
+    }
+    lines = [
+        f"# {summary.title}",
+        "",
+        f"- **Thread ID**: `{summary.id}`",
+        f"- **Agent**: `{summary.agent}`",
+        f"- **Workspace**: `{summary.workspace}`",
+        f"- **Updated At**: `{summary.updated_at}`",
+        "",
+        "---",
+        "",
+    ]
+    exported_count = 0
+    for msg in messages:
+        if msg.role == "thinking" and not include_thinking:
+            continue
+        if msg.role == "tool" and not include_tools:
+            continue
+        label = role_labels.get(msg.role, msg.role.title())
+        if msg.role == "tool" and msg.tool_name:
+            label = f"Tool (`{msg.tool_name}`)"
+        header = f"## {label}"
+        if msg.timestamp:
+            header += f" ({msg.timestamp})"
+        lines.append(header)
+        lines.append("")
+        lines.append((msg.content or "").rstrip())
+        lines.append("")
+        exported_count += 1
+    return "\n".join(lines).rstrip() + "\n", exported_count
+
+
+@app.get("/api/v1/threads/{thread_id}/export", response_model=ThreadExportResponse)
+def export_thread_markdown(
+    thread_id: str,
+    include_thinking: bool = False,
+    include_tools: bool = False,
+    _auth=Depends(authenticate_user),
+):
+    summary = _find_thread(thread_id)
+    if not summary:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    state = get_state_store().get_thread_state(thread_id)
+    summary = apply_state_override(summary, state)
+
+    if thread_id.startswith("hermes:"):
+        messages = HermesAdapter.get_messages(summary.external_id)
+    else:
+        messages = AgyAdapter.get_messages(summary.external_id)
+
+    markdown, exported_count = _format_thread_markdown(
+        summary,
+        messages,
+        include_thinking=include_thinking,
+        include_tools=include_tools,
+    )
+    return ThreadExportResponse(
+        thread_id=summary.id,
+        filename=_safe_export_filename(summary.id, summary.title),
+        markdown=markdown,
+        message_count=exported_count,
+    )
 
 
 @app.patch("/api/v1/threads/{thread_id}/state", response_model=ThreadSummary)

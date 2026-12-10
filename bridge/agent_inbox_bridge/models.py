@@ -30,6 +30,13 @@ class ThreadMessage(BaseModel):
 class ThreadDetail(ThreadSummary):
     messages: list[ThreadMessage]
 
+
+class ThreadExportResponse(BaseModel):
+    thread_id: str
+    filename: str
+    markdown: str
+    message_count: int
+
 class ThreadListResponse(BaseModel):
     items: list[ThreadSummary]
     total: int

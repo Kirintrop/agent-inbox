@@ -521,3 +521,24 @@ def test_bulk_thread_state_and_filters(client):
     # running_only filter returns 0 when no thread is running
     running_list = client.get("/api/v1/threads?running_only=true", headers=headers).json()
     assert running_list["total"] == 0
+
+
+def test_export_thread_markdown(client):
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    res = client.get("/api/v1/threads/hermes:h1/export", headers=headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["thread_id"] == "hermes:h1"
+    assert body["filename"].endswith(".md")
+    assert body["message_count"] == 2
+    assert "# Hermes Task" in body["markdown"]
+    assert "## User" in body["markdown"]
+    assert "Check server" in body["markdown"]
+    assert "## Assistant" in body["markdown"]
+    assert "Server is OK" in body["markdown"]
+
+    not_found = client.get("/api/v1/threads/hermes:does-not-exist/export", headers=headers)
+    assert not_found.status_code == 404
