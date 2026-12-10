@@ -64,6 +64,17 @@ data class ThreadDetail(
 )
 
 @Serializable
+@SerialName("ThreadExportResponse")
+data class ThreadExportResponse(
+    @SerialName("thread_id")
+    val threadId: String,
+    val filename: String,
+    val markdown: String,
+    @SerialName("message_count")
+    val messageCount: Int = 0
+)
+
+@Serializable
 @SerialName("ThreadListResponse")
 data class ThreadListResponse(
     val items: List<ThreadSummary>,

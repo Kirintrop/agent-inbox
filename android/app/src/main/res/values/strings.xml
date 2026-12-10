@@ -172,4 +172,11 @@
     <string name="copy_plain_text">Copy plain text</string>
     <string name="share_message">Share text</string>
     <string name="copy_code_blocks">Copy code blocks (%1$d)</string>
+    <string name="export_thread">Export Markdown</string>
+    <string name="export_thread_title">Export thread as Markdown</string>
+    <string name="export_include_thinking">Include thinking process</string>
+    <string name="export_include_tools">Include tool outputs</string>
+    <string name="export_copy_markdown">Copy</string>
+    <string name="export_share">Share</string>
+    <string name="export_copied_toast">Copied Markdown (%1$d messages)</string>
 </resources>

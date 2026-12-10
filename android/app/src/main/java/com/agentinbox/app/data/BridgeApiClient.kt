@@ -159,6 +159,29 @@ object BridgeApiClient {
         json.decodeFromString(ThreadDetail.serializer(), body)
     }
 
+    suspend fun exportThreadMarkdown(
+        baseUrl: String,
+        accessToken: String,
+        threadId: String,
+        includeThinking: Boolean = false,
+        includeTools: Boolean = false
+    ): ThreadExportResponse = withContext(Dispatchers.IO) {
+        val encodedId = URLEncoder.encode(threadId, "UTF-8")
+        val base = "${normalizeBaseUrl(baseUrl)}/api/v1/threads/$encodedId/export".toHttpUrlOrNull()
+            ?: throw ApiException(0, "Invalid base URL: $baseUrl")
+        val url = base.newBuilder()
+            .addQueryParameter("include_thinking", includeThinking.toString())
+            .addQueryParameter("include_tools", includeTools.toString())
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(ThreadExportResponse.serializer(), body)
+    }
+
     suspend fun patchThreadState(
         baseUrl: String,
         accessToken: String,

@@ -150,6 +150,9 @@ class MainActivity : ComponentActivity() {
                             onRenameThread = { threadId, title -> viewModel.renameThread(threadId, title) },
                             onBulkMarkRead = { viewModel.bulkMarkRead(it) },
                             onBulkArchive = { viewModel.bulkArchive(it) },
+                            onExportThread = { threadId, includeThinking, includeTools, onExported ->
+                                viewModel.exportThread(threadId, includeThinking, includeTools, onExported)
+                            },
                             onClearError = {
                                 viewModel.clearError()
                                 playUpdateController.clearMessage()

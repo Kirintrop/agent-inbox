@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Stop
@@ -141,6 +142,7 @@ import com.agentinbox.app.data.AuthConfig
 import com.agentinbox.app.data.ReplyShortcut
 import com.agentinbox.app.data.ShortcutActionType
 import com.agentinbox.app.data.ThreadDetail
+import com.agentinbox.app.data.ThreadExportResponse
 import com.agentinbox.app.data.UploadResponse
 import com.agentinbox.app.data.ThreadMessage
 import com.agentinbox.app.data.ThreadSummary
@@ -169,6 +171,7 @@ fun InboxScreen(
     onRenameThread: (threadId: String, title: String) -> Unit,
     onBulkMarkRead: (List<String>) -> Unit,
     onBulkArchive: (List<String>) -> Unit,
+    onExportThread: (threadId: String, includeThinking: Boolean, includeTools: Boolean, onExported: (ThreadExportResponse) -> Unit) -> Unit,
     onClearError: () -> Unit,
     onCheckUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
@@ -305,7 +308,7 @@ fun InboxScreen(
             }
         ) { padding ->
             Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                if (state.isLoadingList || state.isUpdating || state.isBulkUpdating) {
+                if (state.isLoadingList || state.isUpdating || state.isBulkUpdating || state.isExportingThread) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 state.availableUpdate?.let { upd ->
@@ -389,11 +392,13 @@ fun InboxScreen(
                                 isSendingReply = state.isSendingReply,
                                 isCancelling = state.isCancelling,
                                 isRewinding = state.isRewinding,
+                                isExportingThread = state.isExportingThread,
                                 onToggleStar = onToggleStar,
                                 onToggleUnread = onToggleUnread,
                                 onToggleArchive = handleToggleArchive,
                                 onTogglePin = onTogglePin,
                                 onRenameThread = onRenameThread,
+                                onExportThread = onExportThread,
                                 onSendReply = onSendReply,
                                 onCancelRun = onCancelRun,
                                 onRewindMessage = onRewindMessage,
@@ -458,11 +463,13 @@ fun InboxScreen(
                                 isSendingReply = state.isSendingReply,
                                 isCancelling = state.isCancelling,
                                 isRewinding = state.isRewinding,
+                                isExportingThread = state.isExportingThread,
                                 onToggleStar = onToggleStar,
                                 onToggleUnread = onToggleUnread,
                                 onToggleArchive = handleToggleArchive,
                                 onTogglePin = onTogglePin,
                                 onRenameThread = onRenameThread,
+                                onExportThread = onExportThread,
                                 onSendReply = onSendReply,
                                 onCancelRun = onCancelRun,
                                 onRewindMessage = onRewindMessage,
@@ -876,11 +883,13 @@ private fun ThreadDetailPane(
     isSendingReply: Boolean,
     isCancelling: Boolean,
     isRewinding: Boolean,
+    isExportingThread: Boolean,
     onToggleStar: (ThreadSummary) -> Unit,
     onToggleUnread: (ThreadSummary) -> Unit,
     onToggleArchive: (ThreadSummary) -> Unit,
     onTogglePin: (ThreadSummary) -> Unit,
     onRenameThread: (threadId: String, title: String) -> Unit,
+    onExportThread: (threadId: String, includeThinking: Boolean, includeTools: Boolean, onExported: (ThreadExportResponse) -> Unit) -> Unit,
     onSendReply: (String, Boolean) -> Unit,
     onCancelRun: () -> Unit,
     onRewindMessage: (messageId: String, inclusive: Boolean) -> Unit,
@@ -974,6 +983,15 @@ private fun ThreadDetailPane(
                     }
                 }
             }
+        )
+    }
+
+    var showExportDialog by remember(detail.id) { mutableStateOf(false) }
+    if (showExportDialog) {
+        ThreadExportDialog(
+            threadId = detail.id,
+            onDismiss = { showExportDialog = false },
+            onExportThread = onExportThread
         )
     }
 
@@ -1075,6 +1093,15 @@ private fun ThreadDetailPane(
                     Icon(
                         imageVector = if (detail.unread) Icons.Default.MarkEmailRead else Icons.Default.MarkEmailUnread,
                         contentDescription = stringResource(if (detail.unread) R.string.mark_read else R.string.mark_unread)
+                    )
+                }
+                IconButton(
+                    onClick = { showExportDialog = true },
+                    enabled = !isExportingThread && !detail.id.startsWith("pending-new-")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = stringResource(R.string.export_thread)
                     )
                 }
                 IconButton(onClick = { onToggleArchive(summary) }) {

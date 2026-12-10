@@ -169,4 +169,11 @@
     <string name="copy_plain_text">プレーンテキストをコピー</string>
     <string name="share_message">テキストを共有</string>
     <string name="copy_code_blocks">コードブロックをコピー (%1$d)</string>
+    <string name="export_thread">Markdownエクスポート</string>
+    <string name="export_thread_title">スレッドをMarkdown出力</string>
+    <string name="export_include_thinking">思考プロセスを含める</string>
+    <string name="export_include_tools">ツール出力を含める</string>
+    <string name="export_copy_markdown">コピー</string>
+    <string name="export_share">共有</string>
+    <string name="export_copied_toast">Markdownをコピーしました (%1$d件)</string>
 </resources>

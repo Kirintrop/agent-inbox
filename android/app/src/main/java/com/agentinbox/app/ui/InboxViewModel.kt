@@ -15,6 +15,7 @@ import com.agentinbox.app.data.BridgeApiClient
 import com.agentinbox.app.data.ModelOption
 import com.agentinbox.app.data.QrPairPayload
 import com.agentinbox.app.data.ThreadDetail
+import com.agentinbox.app.data.ThreadExportResponse
 import com.agentinbox.app.data.ThreadMessage
 import com.agentinbox.app.data.ThreadStatePatch
 import com.agentinbox.app.data.ThreadSummary
@@ -77,7 +78,8 @@ data class InboxUiState(
     val isLoadingWorkspaceBrowse: Boolean = false,
     val workspaceBrowseError: String? = null,
     val settings: AppSettings = AppSettings(),
-    val isBulkUpdating: Boolean = false
+    val isBulkUpdating: Boolean = false,
+    val isExportingThread: Boolean = false
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
         return threadId?.let { draftAttachments[it] }.orEmpty()
@@ -1189,6 +1191,35 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     fun updateShortcutsPerRow(columns: Int) {
         viewModelScope.launch {
             store.saveShortcutsPerRow(columns)
+        }
+    }
+
+    fun exportThread(
+        threadId: String,
+        includeThinking: Boolean = false,
+        includeTools: Boolean = false,
+        onExported: (ThreadExportResponse) -> Unit
+    ) {
+        val auth = _uiState.value.auth ?: return
+        if (threadId == NEW_SESSION_THREAD_ID || threadId.startsWith("pending-new-")) return
+        if (_uiState.value.isExportingThread) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExportingThread = true, errorMessage = null) }
+            runCatching {
+                BridgeApiClient.exportThreadMarkdown(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId,
+                    includeThinking = includeThinking,
+                    includeTools = includeTools
+                )
+            }.onSuccess { res ->
+                _uiState.update { it.copy(isExportingThread = false) }
+                onExported(res)
+            }.onFailure { err ->
+                _uiState.update { it.copy(isExportingThread = false) }
+                handleApiError(err)
+            }
         }
     }
 
