@@ -24,6 +24,7 @@ from .models import (
     PairExchangeRequest,
     PairExchangeResponse,
     PairTailscaleRequest,
+    SearchIndexRebuildResponse,
     ThreadCancelResponse,
     ThreadCreateRequest,
     ThreadCreateResponse,
@@ -43,7 +44,7 @@ from .models import (
     UploadResponse,
 )
 from .detector import detect_agents, get_enabled_agents
-from .search_index import search_threads
+from .search_index import get_agy_search_index, search_threads
 from .state_store import StateStore
 from .uploads import resolve_uploaded_file, save_uploaded_bytes
 
@@ -201,6 +202,7 @@ def health():
     agy_count = len(AgyAdapter.get_threads()) if detected["agy"]["enabled"] else 0
     hermes_count = len(HermesAdapter.get_threads()) if detected["hermes"]["enabled"] else 0
     enabled_agents = [name for name, info in detected.items() if info["enabled"]]
+    search_stats = get_agy_search_index().get_stats()
     return {
         "status": "ok",
         "version": app.version,
@@ -210,6 +212,7 @@ def health():
         "detected_agents": detected,
         "enabled_agents": enabled_agents,
         "total_threads": agy_count + hermes_count,
+        "search_index": search_stats,
     }
 
 
@@ -892,3 +895,9 @@ def bulk_update_thread_state(
         not_found_ids=not_found_ids,
         updated_count=len(updated_ids),
     )
+
+
+@app.post("/api/v1/search/rebuild", response_model=SearchIndexRebuildResponse)
+def rebuild_search_index(_auth=Depends(authenticate_user)):
+    result = get_agy_search_index().rebuild()
+    return SearchIndexRebuildResponse(**result)

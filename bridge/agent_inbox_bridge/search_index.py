@@ -340,7 +340,43 @@ class AgySearchIndex:
             conn.close()
         
         return {"indexed": indexed, "skipped": skipped, "removed": removed}
-    
+
+    def get_stats(self) -> Dict[str, int]:
+        """Return indexed conversation/document counts and database file size."""
+        with self.lock:
+            conn = sqlite3.connect(self.db_path)
+            try:
+                conv_count = int(conn.execute("SELECT COUNT(*) FROM indexed_files").fetchone()[0])
+                doc_count = int(conn.execute("SELECT COUNT(*) FROM agy_docs").fetchone()[0])
+            finally:
+                conn.close()
+            db_size = os.path.getsize(self.db_path) if os.path.exists(self.db_path) else 0
+            return {
+                "indexed_conversations": conv_count,
+                "indexed_documents": doc_count,
+                "db_size_bytes": db_size,
+            }
+
+    def rebuild(self, brain_dir: Optional[str] = None) -> Dict[str, int]:
+        """Clear and rebuild the Agy search index from scratch."""
+        with self.lock:
+            conn = sqlite3.connect(self.db_path)
+            try:
+                conn.execute("DELETE FROM agy_docs_fts")
+                conn.execute("DELETE FROM agy_docs")
+                conn.execute("DELETE FROM indexed_files")
+                conn.commit()
+            finally:
+                conn.close()
+        sync_res = self.sync(brain_dir=brain_dir)
+        stats = self.get_stats()
+        return {
+            "indexed": sync_res.get("indexed", 0),
+            "skipped": sync_res.get("skipped", 0),
+            "removed": sync_res.get("removed", 0),
+            **stats,
+        }
+
     def search_term(self, term: str, brain_dir: Optional[str] = None, auto_sync: bool = True) -> Dict[str, str]:
         """Search for term in index."""
         if auto_sync:

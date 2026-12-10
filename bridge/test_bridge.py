@@ -542,3 +542,23 @@ def test_export_thread_markdown(client):
 
     not_found = client.get("/api/v1/threads/hermes:does-not-exist/export", headers=headers)
     assert not_found.status_code == 404
+
+
+def test_health_search_index_and_rebuild(client):
+    health = client.get("/api/v1/health").json()
+    assert "search_index" in health
+    assert isinstance(health["search_index"]["indexed_conversations"], int)
+    assert isinstance(health["search_index"]["indexed_documents"], int)
+    assert isinstance(health["search_index"]["db_size_bytes"], int)
+
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    res = client.post("/api/v1/search/rebuild", headers=headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert isinstance(body["indexed_conversations"], int)
+    assert isinstance(body["indexed_documents"], int)
+    assert body["db_size_bytes"] >= 0

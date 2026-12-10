@@ -185,3 +185,13 @@ class UserPreferences(BaseModel):
 
 class UserPreferencesResponse(UserPreferences):
     updated_at: Optional[float] = None
+
+
+class SearchIndexRebuildResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    indexed: int
+    skipped: int
+    removed: int
+    indexed_conversations: int
+    indexed_documents: int
+    db_size_bytes: int
