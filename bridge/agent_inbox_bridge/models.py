@@ -44,6 +44,17 @@ class ThreadStatePatch(BaseModel):
     pinned: Optional[bool] = None
     custom_title: Optional[str] = None
 
+
+class BulkThreadStateRequest(BaseModel):
+    thread_ids: list[str]
+    patch: ThreadStatePatch
+
+
+class BulkThreadStateResponse(BaseModel):
+    updated_ids: list[str]
+    not_found_ids: list[str]
+    updated_count: int
+
 class PairCreateResponse(BaseModel):
     pair_token: str
     expires_at: str

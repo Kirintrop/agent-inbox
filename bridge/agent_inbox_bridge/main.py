@@ -17,6 +17,8 @@ from fastapi.responses import FileResponse, HTMLResponse
 from .adapters import AgyAdapter, HermesAdapter, ModelCatalog, ReplyDispatcher, WorkspaceCatalog, parse_epoch
 from .models import (
     AgentModelsResponse,
+    BulkThreadStateRequest,
+    BulkThreadStateResponse,
     PairCreateResponse,
     PairExchangeRequest,
     PairExchangeResponse,
@@ -512,6 +514,8 @@ def list_threads(
     q: Optional[str] = None,
     unread_only: bool = False,
     pinned_only: bool = False,
+    starred_only: bool = False,
+    running_only: bool = False,
     include_archived: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -540,6 +544,10 @@ def list_threads(
         threads = [t for t in threads if t.unread]
     if pinned_only:
         threads = [t for t in threads if t.pinned]
+    if starred_only:
+        threads = [t for t in threads if t.starred]
+    if running_only:
+        threads = [t for t in threads if t.status == "running"]
     if not include_archived:
         threads = [t for t in threads if not t.archived]
 
@@ -773,3 +781,29 @@ def put_preferences(
 ):
     saved = get_state_store().save_preferences(prefs.model_dump())
     return UserPreferencesResponse.model_validate(saved)
+
+
+@app.post("/api/v1/threads/bulk-state", response_model=BulkThreadStateResponse)
+def bulk_update_thread_state(
+    req: BulkThreadStateRequest,
+    _auth=Depends(authenticate_user),
+):
+    store = get_state_store()
+    updated_ids: list[str] = []
+    not_found_ids: list[str] = []
+    seen: set[str] = set()
+    for raw_id in req.thread_ids:
+        tid = raw_id.strip()
+        if not tid or tid in seen:
+            continue
+        seen.add(tid)
+        if _find_thread(tid) is None:
+            not_found_ids.append(tid)
+            continue
+        store.update_thread_state(tid, req.patch)
+        updated_ids.append(tid)
+    return BulkThreadStateResponse(
+        updated_ids=updated_ids,
+        not_found_ids=not_found_ids,
+        updated_count=len(updated_ids),
+    )

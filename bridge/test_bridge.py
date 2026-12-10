@@ -490,3 +490,34 @@ def test_thread_pin_and_custom_title(client):
     assert cleared["pinned"] is False
     assert cleared["custom_title"] is None
     assert cleared["title"] == "Hermes Task"
+
+
+def test_bulk_thread_state_and_filters(client):
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Bulk star + mark read (with one missing id and one duplicate)
+    res = client.post(
+        "/api/v1/threads/bulk-state",
+        json={
+            "thread_ids": ["hermes:h1", "hermes:h1", "agy:missing-id"],
+            "patch": {"starred": True, "unread": False},
+        },
+        headers=headers,
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["updated_ids"] == ["hermes:h1"]
+    assert body["not_found_ids"] == ["agy:missing-id"]
+    assert body["updated_count"] == 1
+
+    # starred_only filter returns only starred threads
+    starred_list = client.get("/api/v1/threads?starred_only=true", headers=headers).json()
+    assert starred_list["total"] == 1
+    assert starred_list["items"][0]["id"] == "hermes:h1"
+    assert starred_list["items"][0]["starred"] is True
+
+    # running_only filter returns 0 when no thread is running
+    running_list = client.get("/api/v1/threads?running_only=true", headers=headers).json()
+    assert running_list["total"] == 0
