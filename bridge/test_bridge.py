@@ -593,3 +593,26 @@ def test_workspace_label_filters_and_labels_endpoint(client):
     labels = labels_res.json()["labels"]
     assert {"name": "ops", "count": 1} in labels
     assert {"name": "urgent", "count": 1} in labels
+
+
+def test_thread_stats_endpoint(client):
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Pin and star hermes:h1
+    client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"pinned": True, "starred": True, "unread": True},
+        headers=headers,
+    )
+
+    res = client.get("/api/v1/stats", headers=headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["total"] == body["active"] + body["archived"]
+    assert body["total"] >= 2
+    assert body["pinned"] >= 1
+    assert body["starred"] >= 1
+    assert body["unread"] >= 1
+    assert body["by_agent"].get("hermes", 0) >= 1

@@ -38,6 +38,7 @@ from .models import (
     ThreadRewindRequest,
     ThreadRewindResponse,
     ThreadStatePatch,
+    ThreadStatsResponse,
     ThreadSummary,
     UserPreferences,
     UserPreferencesResponse,
@@ -937,3 +938,52 @@ def list_labels(include_archived: bool = False, _auth=Depends(authenticate_user)
         for name, count in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     ]
     return LabelListResponse(labels=items)
+
+
+@app.get("/api/v1/stats", response_model=ThreadStatsResponse)
+def get_thread_stats(_auth=Depends(authenticate_user)):
+    store = get_state_store()
+    overrides = store.get_all_thread_states()
+    enabled = set(get_enabled_agents())
+    raw_threads = []
+    if "hermes" in enabled:
+        raw_threads.extend(HermesAdapter.get_threads())
+    if "agy" in enabled:
+        raw_threads.extend(AgyAdapter.get_threads())
+
+    total = 0
+    active = 0
+    archived = 0
+    unread = 0
+    pinned = 0
+    starred = 0
+    running = 0
+    by_agent: dict[str, int] = {}
+
+    for raw in raw_threads:
+        t = apply_state_override(raw, overrides.get(raw.id))
+        total += 1
+        by_agent[t.agent] = by_agent.get(t.agent, 0) + 1
+        if t.archived:
+            archived += 1
+        else:
+            active += 1
+            if t.unread:
+                unread += 1
+            if t.pinned:
+                pinned += 1
+            if t.starred:
+                starred += 1
+            if t.status == "running":
+                running += 1
+
+    return ThreadStatsResponse(
+        total=total,
+        active=active,
+        archived=archived,
+        unread=unread,
+        pinned=pinned,
+        starred=starred,
+        running=running,
+        by_agent=by_agent,
+    )

@@ -204,3 +204,14 @@ class LabelStat(BaseModel):
 
 class LabelListResponse(BaseModel):
     labels: list[LabelStat]
+
+
+class ThreadStatsResponse(BaseModel):
+    total: int
+    active: int
+    archived: int
+    unread: int
+    pinned: int
+    starred: int
+    running: int
+    by_agent: dict[str, int]
