@@ -177,6 +177,26 @@ object BridgeApiClient {
         json.decodeFromString(ThreadSummary.serializer(), body)
     }
 
+    suspend fun bulkUpdateThreadState(
+        baseUrl: String,
+        accessToken: String,
+        threadIds: List<String>,
+        patch: ThreadStatePatch
+    ): BulkThreadStateResponse = withContext(Dispatchers.IO) {
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/threads/bulk-state"
+        val payload = json.encodeToString(
+            BulkThreadStateRequest.serializer(),
+            BulkThreadStateRequest(threadIds = threadIds, patch = patch)
+        )
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .post(payload.toRequestBody(jsonMediaType))
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(BulkThreadStateResponse.serializer(), body)
+    }
+
     suspend fun sendReply(
         baseUrl: String,
         accessToken: String,

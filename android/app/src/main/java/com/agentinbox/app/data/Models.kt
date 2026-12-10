@@ -85,6 +85,25 @@ data class ThreadStatePatch(
 )
 
 @Serializable
+@SerialName("BulkThreadStateRequest")
+data class BulkThreadStateRequest(
+    @SerialName("thread_ids")
+    val threadIds: List<String>,
+    val patch: ThreadStatePatch
+)
+
+@Serializable
+@SerialName("BulkThreadStateResponse")
+data class BulkThreadStateResponse(
+    @SerialName("updated_ids")
+    val updatedIds: List<String> = emptyList(),
+    @SerialName("not_found_ids")
+    val notFoundIds: List<String> = emptyList(),
+    @SerialName("updated_count")
+    val updatedCount: Int = 0
+)
+
+@Serializable
 @SerialName("PairExchangeRequest")
 data class PairExchangeRequest(
     @SerialName("pair_token")

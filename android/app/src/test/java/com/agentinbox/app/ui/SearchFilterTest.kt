@@ -11,19 +11,22 @@ class SearchFilterTest {
         title: String,
         archived: Boolean = false,
         starred: Boolean = false,
-        unread: Boolean = false
+        unread: Boolean = false,
+        pinned: Boolean = false,
+        status: String = "idle"
     ) = ThreadSummary(
         id = id,
         agent = "agy",
         externalId = id,
         title = title,
         snippet = title,
-        status = "idle",
+        status = status,
         workspace = "/tmp",
         updatedAt = "2026-12-10T00:00:00Z",
         unread = unread,
         starred = starred,
-        archived = archived
+        archived = archived,
+        pinned = pinned
     )
 
     @Test
@@ -49,6 +52,30 @@ class SearchFilterTest {
             filter = InboxFilter.ALL
         )
         assertEquals(listOf("1", "2"), state.filteredThreads().map { it.id })
+    }
+
+    @Test
+    fun pinnedFilterWorksCorrectly() {
+        val t1 = thread("1", "Pinned thread", pinned = true)
+        val t2 = thread("2", "Unpinned thread", pinned = false)
+        val state = InboxUiState(
+            threads = listOf(t1, t2),
+            searchQuery = "",
+            filter = InboxFilter.PINNED
+        )
+        assertEquals(listOf("1"), state.filteredThreads().map { it.id })
+    }
+
+    @Test
+    fun runningFilterWorksCorrectly() {
+        val t1 = thread("1", "Running thread", status = "running")
+        val t2 = thread("2", "Idle thread", status = "idle")
+        val state = InboxUiState(
+            threads = listOf(t1, t2),
+            searchQuery = "",
+            filter = InboxFilter.RUNNING
+        )
+        assertEquals(listOf("1"), state.filteredThreads().map { it.id })
     }
 
     @Test

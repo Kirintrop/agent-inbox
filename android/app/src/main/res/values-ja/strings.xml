@@ -15,6 +15,8 @@
     <string name="filter_unread">未読</string>
     <string name="filter_starred">スター付き</string>
     <string name="filter_archived">アーカイブ済み</string>
+    <string name="filter_pinned">ピン留め</string>
+    <string name="filter_running">実行中</string>
     <string name="empty_inbox">メッセージがありません</string>
     <string name="select_thread_prompt">スレッドを選択</string>
     <string name="tool_output">ツール出力</string>
@@ -157,5 +159,9 @@
     <string name="rename_thread">タイトルを変更</string>
     <string name="rename_thread_hint">カスタムタイトル（空欄で元に戻す）</string>
     <string name="save_title">保存</string>
+    <string name="bulk_mark_read">すべて既読 (%1$d)</string>
+    <string name="bulk_archive">表示中をアーカイブ (%1$d)</string>
+    <string name="bulk_archive_confirm_title">%1$d 件をアーカイブしますか？</string>
+    <string name="bulk_archive_confirm_message">現在表示中の %1$d 件のスレッドをまとめてアーカイブします。</string>
     <string name="reset_title">元に戻す</string>
 </resources>

@@ -15,6 +15,8 @@
     <string name="filter_unread">Unread</string>
     <string name="filter_starred">Starred</string>
     <string name="filter_archived">Archived</string>
+    <string name="filter_pinned">Pinned</string>
+    <string name="filter_running">Running</string>
     <string name="empty_inbox">No messages</string>
     <string name="select_thread_prompt">Select Thread</string>
     <string name="tool_output">Tool Output</string>
@@ -160,5 +162,9 @@
     <string name="rename_thread">Rename thread</string>
     <string name="rename_thread_hint">Custom title (leave blank to reset)</string>
     <string name="save_title">Save</string>
+    <string name="bulk_mark_read">Mark all read (%1$d)</string>
+    <string name="bulk_archive">Archive shown (%1$d)</string>
+    <string name="bulk_archive_confirm_title">Archive %1$d threads?</string>
+    <string name="bulk_archive_confirm_message">All %1$d currently visible threads will be archived.</string>
     <string name="reset_title">Reset</string>
 </resources>

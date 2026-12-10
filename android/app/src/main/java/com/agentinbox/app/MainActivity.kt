@@ -148,6 +148,8 @@ class MainActivity : ComponentActivity() {
                             onToggleArchive = { viewModel.toggleArchive(it) },
                             onTogglePin = { viewModel.togglePin(it) },
                             onRenameThread = { threadId, title -> viewModel.renameThread(threadId, title) },
+                            onBulkMarkRead = { viewModel.bulkMarkRead(it) },
+                            onBulkArchive = { viewModel.bulkArchive(it) },
                             onClearError = {
                                 viewModel.clearError()
                                 playUpdateController.clearMessage()

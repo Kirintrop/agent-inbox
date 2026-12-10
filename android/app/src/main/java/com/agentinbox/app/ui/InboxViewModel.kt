@@ -44,7 +44,7 @@ import java.text.Normalizer
 
 const val NEW_SESSION_THREAD_ID = "__new_session__"
 
-enum class InboxFilter { ALL, UNREAD, STARRED, ARCHIVED }
+enum class InboxFilter { ALL, UNREAD, STARRED, ARCHIVED, PINNED, RUNNING }
 
 data class InboxUiState(
     val isInitializing: Boolean = true,
@@ -76,7 +76,8 @@ data class InboxUiState(
     val workspaceBrowse: WorkspaceBrowseResponse? = null,
     val isLoadingWorkspaceBrowse: Boolean = false,
     val workspaceBrowseError: String? = null,
-    val settings: AppSettings = AppSettings()
+    val settings: AppSettings = AppSettings(),
+    val isBulkUpdating: Boolean = false
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
         return threadId?.let { draftAttachments[it] }.orEmpty()
@@ -101,6 +102,8 @@ data class InboxUiState(
                 InboxFilter.UNREAD -> !t.archived && t.unread
                 InboxFilter.STARRED -> !t.archived && t.starred
                 InboxFilter.ARCHIVED -> t.archived
+                InboxFilter.PINNED -> !t.archived && t.pinned
+                InboxFilter.RUNNING -> !t.archived && t.status == "running"
             }
             val matchQuery = if (terms.isEmpty()) {
                 true
@@ -850,6 +853,73 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 store.saveCachedThreads(newList)
                 InboxWidget.refreshAll(getApplication())
             }.onFailure { err ->
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun bulkMarkRead(threadIds: List<String>) {
+        applyBulkStatePatch(threadIds, ThreadStatePatch(unread = false))
+    }
+
+    fun bulkArchive(threadIds: List<String>) {
+        applyBulkStatePatch(threadIds, ThreadStatePatch(archived = true))
+    }
+
+    private fun applyBulkStatePatch(threadIds: List<String>, patch: ThreadStatePatch) {
+        val auth = _uiState.value.auth ?: return
+        val uniqueIds = threadIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (uniqueIds.isEmpty() || _uiState.value.isBulkUpdating) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBulkUpdating = true, errorMessage = null) }
+            runCatching {
+                BridgeApiClient.bulkUpdateThreadState(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadIds = uniqueIds,
+                    patch = patch
+                )
+            }.onSuccess { res ->
+                val updatedSet = res.updatedIds.toSet()
+                fun applyPatchToSummary(t: ThreadSummary): ThreadSummary {
+                    if (t.id !in updatedSet) return t
+                    return t.copy(
+                        unread = patch.unread ?: t.unread,
+                        starred = patch.starred ?: t.starred,
+                        archived = patch.archived ?: t.archived,
+                        pinned = patch.pinned ?: t.pinned
+                    )
+                }
+                val newList = _uiState.value.threads
+                    .map(::applyPatchToSummary)
+                    .sortedWith(compareByDescending<ThreadSummary> { it.pinned }.thenByDescending { it.updatedAt })
+                val newSearchResults = _uiState.value.searchResults
+                    ?.map(::applyPatchToSummary)
+                    ?.sortedWith(compareByDescending<ThreadSummary> { it.pinned }.thenByDescending { it.updatedAt })
+                val newDetail = _uiState.value.selectedDetail?.let { d ->
+                    if (d.id in updatedSet) {
+                        d.copy(
+                            unread = patch.unread ?: d.unread,
+                            starred = patch.starred ?: d.starred,
+                            archived = patch.archived ?: d.archived,
+                            pinned = patch.pinned ?: d.pinned
+                        )
+                    } else d
+                }
+                _uiState.update { state ->
+                    val clearSelected = patch.archived == true && state.selectedThreadId in updatedSet
+                    state.copy(
+                        threads = newList,
+                        searchResults = newSearchResults,
+                        selectedDetail = if (clearSelected) null else newDetail,
+                        selectedThreadId = if (clearSelected) null else state.selectedThreadId,
+                        isBulkUpdating = false
+                    )
+                }
+                store.saveCachedThreads(newList)
+                InboxWidget.refreshAll(getApplication())
+            }.onFailure { err ->
+                _uiState.update { it.copy(isBulkUpdating = false) }
                 handleApiError(err)
             }
         }

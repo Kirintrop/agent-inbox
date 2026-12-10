@@ -165,6 +165,8 @@ fun InboxScreen(
     onToggleArchive: (ThreadSummary) -> Unit,
     onTogglePin: (ThreadSummary) -> Unit,
     onRenameThread: (threadId: String, title: String) -> Unit,
+    onBulkMarkRead: (List<String>) -> Unit,
+    onBulkArchive: (List<String>) -> Unit,
     onClearError: () -> Unit,
     onCheckUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
@@ -301,7 +303,7 @@ fun InboxScreen(
             }
         ) { padding ->
             Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                if (state.isLoadingList || state.isUpdating) {
+                if (state.isLoadingList || state.isUpdating || state.isBulkUpdating) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 state.availableUpdate?.let { upd ->
@@ -350,6 +352,8 @@ fun InboxScreen(
                                     onSelectThread = { onSelectThread(it) },
                                     onToggleStar = onToggleStar,
                                     onToggleArchive = handleToggleArchive,
+                                    onBulkMarkRead = onBulkMarkRead,
+                                    onBulkArchive = onBulkArchive,
                                     modifier = Modifier.width(360.dp).fillMaxHeight()
                                 )
                                 VerticalDivider()
@@ -410,16 +414,18 @@ fun InboxScreen(
                 } else {
                     when {
                         state.selectedThreadId == null -> {
-                            ThreadListPane(
-                                state = state,
-                                onRefresh = onRefresh,
-                                onSearchChange = onSearchChange,
-                                onFilterChange = onFilterChange,
-                                onSelectThread = { onSelectThread(it) },
-                                onToggleStar = onToggleStar,
-                                onToggleArchive = handleToggleArchive,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                        ThreadListPane(
+                            state = state,
+                            onRefresh = onRefresh,
+                            onSearchChange = onSearchChange,
+                            onFilterChange = onFilterChange,
+                            onSelectThread = { onSelectThread(it) },
+                            onToggleStar = onToggleStar,
+                            onToggleArchive = handleToggleArchive,
+                            onBulkMarkRead = onBulkMarkRead,
+                            onBulkArchive = onBulkArchive,
+                            modifier = Modifier.fillMaxSize()
+                        )
                         }
                         isNewSession -> {
                             NewSessionPane(
@@ -490,6 +496,8 @@ private fun ThreadListPane(
     onSelectThread: (String) -> Unit,
     onToggleStar: (ThreadSummary) -> Unit,
     onToggleArchive: (ThreadSummary) -> Unit,
+    onBulkMarkRead: (List<String>) -> Unit,
+    onBulkArchive: (List<String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val visibleThreads = remember(state.threads, state.searchResults, state.searchQuery, state.filter) {
@@ -547,6 +555,81 @@ private fun ThreadListPane(
                 onClick = { onFilterChange(InboxFilter.ARCHIVED) },
                 label = { Text(stringResource(R.string.filter_archived)) }
             )
+            FilterChip(
+                selected = state.filter == InboxFilter.PINNED,
+                onClick = { onFilterChange(InboxFilter.PINNED) },
+                label = { Text(stringResource(R.string.filter_pinned)) }
+            )
+            FilterChip(
+                selected = state.filter == InboxFilter.RUNNING,
+                onClick = { onFilterChange(InboxFilter.RUNNING) },
+                label = { Text(stringResource(R.string.filter_running)) }
+            )
+        }
+
+        // Add bulk action chips
+        val unreadIds = remember(visibleThreads) { visibleThreads.filter { it.unread }.map { it.id } }
+        val archivableIds = remember(visibleThreads) { visibleThreads.filter { !it.archived }.map { it.id } }
+        var showBulkArchiveDialog by remember { mutableStateOf(false) }
+
+        if (showBulkArchiveDialog && archivableIds.isNotEmpty()) {
+            AlertDialog(
+                onDismissRequest = { showBulkArchiveDialog = false },
+                title = { Text(stringResource(R.string.bulk_archive_confirm_title, archivableIds.size)) },
+                text = { Text(stringResource(R.string.bulk_archive_confirm_message, archivableIds.size)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showBulkArchiveDialog = false
+                        onBulkArchive(archivableIds)
+                    }) {
+                        Text(stringResource(R.string.archive))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBulkArchiveDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+            )
+        }
+
+        if (unreadIds.isNotEmpty() || (state.filter != InboxFilter.ARCHIVED && archivableIds.isNotEmpty())) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (unreadIds.isNotEmpty()) {
+                    AssistChip(
+                        onClick = { onBulkMarkRead(unreadIds) },
+                        enabled = !state.isBulkUpdating,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.MarkEmailRead,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.bulk_mark_read, unreadIds.size)) }
+                    )
+                }
+                if (state.filter != InboxFilter.ARCHIVED && archivableIds.isNotEmpty()) {
+                    AssistChip(
+                        onClick = { showBulkArchiveDialog = true },
+                        enabled = !state.isBulkUpdating,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Archive,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.bulk_archive, archivableIds.size)) }
+                    )
+                }
+            }
         }
 
         HorizontalDivider()
