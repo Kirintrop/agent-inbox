@@ -167,4 +167,9 @@
     <string name="bulk_archive_confirm_title">Archive %1$d threads?</string>
     <string name="bulk_archive_confirm_message">All %1$d currently visible threads will be archived.</string>
     <string name="reset_title">Reset</string>
+    <string name="message_actions">Message actions</string>
+    <string name="copy_markdown">Copy Markdown</string>
+    <string name="copy_plain_text">Copy plain text</string>
+    <string name="share_message">Share text</string>
+    <string name="copy_code_blocks">Copy code blocks (%1$d)</string>
 </resources>

@@ -7,7 +7,9 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -1288,6 +1290,7 @@ private fun ThreadDetailPane(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun MessageItem(
     message: ThreadMessage,
     auth: AuthConfig? = null,
@@ -1301,6 +1304,23 @@ private fun MessageItem(
     val onCopy = {
         clipboardManager.setText(AnnotatedString(message.content))
         Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+    }
+
+    var showActionMenu by remember(message.id) { mutableStateOf(false) }
+    val codeBlocks = remember(message.content) { extractCodeBlocks(message.content) }
+    val onCopyPlainText = {
+        clipboardManager.setText(AnnotatedString(stripMarkdownForPlainText(message.content)))
+        Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+    }
+    val onShareText = {
+        shareMessageText(context, message.content)
+    }
+    val onCopyCodeBlocks = {
+        val extracted = formatCodeBlocksForCopy(message.content)
+        if (extracted != null) {
+            clipboardManager.setText(AnnotatedString(extracted))
+            Toast.makeText(context, R.string.code_copied, Toast.LENGTH_SHORT).show()
+        }
     }
 
     val highlightBorder = when {
@@ -1323,7 +1343,7 @@ private fun MessageItem(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { expanded = !expanded }
+                            .combinedClickable(onClick = { expanded = !expanded }, onLongClick = { showActionMenu = true })
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1351,6 +1371,19 @@ private fun MessageItem(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onTertiaryContainer
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        MessageActionMenuButton(
+                            expanded = showActionMenu,
+                            onExpandedChange = { showActionMenu = it },
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            iconButtonSize = 28.dp,
+                            iconSize = 16.dp,
+                            codeBlockCount = codeBlocks.size,
+                            onCopyMarkdown = onCopy,
+                            onCopyPlainText = onCopyPlainText,
+                            onShareText = onShareText,
+                            onCopyCodeBlocks = onCopyCodeBlocks
+                        )
                     }
                     AnimatedVisibility(visible = expanded) {
                         RichMessageContent(
@@ -1377,7 +1410,7 @@ private fun MessageItem(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { expanded = !expanded }
+                            .combinedClickable(onClick = { expanded = !expanded }, onLongClick = { showActionMenu = true })
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1410,6 +1443,19 @@ private fun MessageItem(
                             imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = null
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        MessageActionMenuButton(
+                            expanded = showActionMenu,
+                            onExpandedChange = { showActionMenu = it },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            iconButtonSize = 28.dp,
+                            iconSize = 16.dp,
+                            codeBlockCount = codeBlocks.size,
+                            onCopyMarkdown = onCopy,
+                            onCopyPlainText = onCopyPlainText,
+                            onShareText = onShareText,
+                            onCopyCodeBlocks = onCopyCodeBlocks
+                        )
                     }
                     AnimatedVisibility(visible = expanded) {
                         RichMessageContent(
@@ -1430,7 +1476,11 @@ private fun MessageItem(
                     border = highlightBorder,
                     modifier = Modifier.fillMaxWidth(0.85f)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .combinedClickable(onClick = {}, onLongClick = { showActionMenu = true })
+                            .padding(12.dp)
+                    ) {
                         // Parse message content to separate body text and attachment paths
                         val (bodyText, attachmentPaths) = parseMessageAttachments(message.content)
                         // Show RichMessageContent for body text if it's not blank
@@ -1480,6 +1530,19 @@ private fun MessageItem(
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            MessageActionMenuButton(
+                                expanded = showActionMenu,
+                                onExpandedChange = { showActionMenu = it },
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                iconButtonSize = 24.dp,
+                                iconSize = 15.dp,
+                                codeBlockCount = codeBlocks.size,
+                                onCopyMarkdown = onCopy,
+                                onCopyPlainText = onCopyPlainText,
+                                onShareText = onShareText,
+                                onCopyCodeBlocks = onCopyCodeBlocks
+                            )
                         }
                     }
                 }
@@ -1493,7 +1556,11 @@ private fun MessageItem(
                     border = highlightBorder,
                     modifier = Modifier.fillMaxWidth(0.92f)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .combinedClickable(onClick = {}, onLongClick = { showActionMenu = true })
+                            .padding(12.dp)
+                    ) {
                         // Parse message content to separate body text and attachment paths
                         val (bodyText, attachmentPaths) = parseMessageAttachments(message.content)
                         // Show RichMessageContent for body text if it's not blank
@@ -1543,6 +1610,19 @@ private fun MessageItem(
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            MessageActionMenuButton(
+                                expanded = showActionMenu,
+                                onExpandedChange = { showActionMenu = it },
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                iconButtonSize = 24.dp,
+                                iconSize = 15.dp,
+                                codeBlockCount = codeBlocks.size,
+                                onCopyMarkdown = onCopy,
+                                onCopyPlainText = onCopyPlainText,
+                                onShareText = onShareText,
+                                onCopyCodeBlocks = onCopyCodeBlocks
+                            )
                         }
                     }
                 }

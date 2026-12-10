@@ -164,4 +164,9 @@
     <string name="bulk_archive_confirm_title">%1$d 件をアーカイブしますか？</string>
     <string name="bulk_archive_confirm_message">現在表示中の %1$d 件のスレッドをまとめてアーカイブします。</string>
     <string name="reset_title">元に戻す</string>
+    <string name="message_actions">メッセージ操作</string>
+    <string name="copy_markdown">Markdownをコピー</string>
+    <string name="copy_plain_text">プレーンテキストをコピー</string>
+    <string name="share_message">テキストを共有</string>
+    <string name="copy_code_blocks">コードブロックをコピー (%1$d)</string>
 </resources>
