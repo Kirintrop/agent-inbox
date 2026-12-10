@@ -129,7 +129,10 @@ class MainActivity : ComponentActivity() {
                             onClearError = {
                                 viewModel.clearError()
                                 playUpdateController.clearMessage()
-                            }
+                            },
+                            onHealthCheck = { viewModel.loadBridgeHealth() },
+                            onRebuildSearchIndex = { viewModel.rebuildSearchIndex() },
+                            onClearSearchRebuildMessage = { viewModel.clearSearchRebuildMessage() }
                         )
                     }
                     else -> {

@@ -409,6 +409,43 @@ object BridgeApiClient {
         json.decodeFromString(UserPreferencesResponse.serializer(), body)
     }
 
+    suspend fun getHealth(
+        baseUrl: String
+    ): BridgeHealthResponse = withContext(Dispatchers.IO) {
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/health"
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(BridgeHealthResponse.serializer(), body)
+    }
+
+    suspend fun rebuildSearchIndex(
+        baseUrl: String,
+        accessToken: String
+    ): SearchIndexRebuildResponse = withContext(Dispatchers.IO) {
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/search/rebuild"
+        val longClient = client.newBuilder()
+            .readTimeout(120, TimeUnit.SECONDS)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .post("{}".toRequestBody(jsonMediaType))
+            .build()
+        longClient.newCall(request).execute().use { response ->
+            val bodyStr = response.body?.string().orEmpty()
+            if (response.code == 401) {
+                throw UnauthorizedException(bodyStr.ifBlank { "HTTP 401 Unauthorized" })
+            }
+            if (!response.isSuccessful) {
+                throw ApiException(response.code, bodyStr.ifBlank { "HTTP ${response.code}" })
+            }
+            json.decodeFromString(SearchIndexRebuildResponse.serializer(), bodyStr)
+        }
+    }
+
     suspend fun putPreferences(
         baseUrl: String,
         accessToken: String,

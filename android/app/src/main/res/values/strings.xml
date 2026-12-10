@@ -178,5 +178,17 @@
     <string name="export_include_tools">Include tool outputs</string>
     <string name="export_copy_markdown">Copy</string>
     <string name="export_share">Share</string>
+    <string name="settings_section_diagnostics">Server diagnostics</string>
+    <string name="diagnostics_loading">Loading diagnostics...</string>
+    <string name="diagnostics_unavailable">Diagnostics unavailable</string>
+    <string name="diagnostics_bridge_version">Bridge version</string>
+    <string name="diagnostics_uptime">Uptime</string>
+    <string name="diagnostics_threads">Threads</string>
+    <string name="diagnostics_search_index">Search index</string>
+    <string name="diagnostics_search_index_value">%1$d convs / %2$d docs (%3$s)</string>
+    <string name="diagnostics_refresh">Refresh</string>
+    <string name="diagnostics_rebuild_index">Rebuild index</string>
+    <string name="diagnostics_rebuilding">Rebuilding...</string>
+    <string name="diagnostics_rebuild_done">Search index rebuilt (%1$d updated, %2$d convs / %3$d docs)</string>
     <string name="export_copied_toast">Copied Markdown (%1$d messages)</string>
 </resources>

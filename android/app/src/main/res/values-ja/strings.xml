@@ -175,5 +175,17 @@
     <string name="export_include_tools">ツール出力を含める</string>
     <string name="export_copy_markdown">コピー</string>
     <string name="export_share">共有</string>
+    <string name="settings_section_diagnostics">サーバー診断</string>
+    <string name="diagnostics_loading">診断情報を読み込み中…</string>
+    <string name="diagnostics_unavailable">診断情報を取得できません</string>
+    <string name="diagnostics_bridge_version">Bridge バージョン</string>
+    <string name="diagnostics_uptime">稼働時間</string>
+    <string name="diagnostics_threads">スレッド数</string>
+    <string name="diagnostics_search_index">検索インデックス</string>
+    <string name="diagnostics_search_index_value">%1$d会話 / %2$d件 (%3$s)</string>
+    <string name="diagnostics_refresh">更新</string>
+    <string name="diagnostics_rebuild_index">インデックス再構築</string>
+    <string name="diagnostics_rebuilding">再構築中…</string>
+    <string name="diagnostics_rebuild_done">検索インデックスを再構築しました（更新 %1$d件 / 計 %2$d会話・%3$d件）</string>
     <string name="export_copied_toast">Markdownをコピーしました (%1$d件)</string>
 </resources>

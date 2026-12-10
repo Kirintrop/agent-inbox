@@ -362,3 +362,47 @@ data class UserPreferencesResponse(
     @SerialName("updated_at")
     val updatedAt: Double? = null
 )
+
+@Serializable
+@SerialName("SearchIndexStats")
+data class SearchIndexStats(
+    @SerialName("indexed_conversations")
+    val indexedConversations: Int = 0,
+    @SerialName("indexed_documents")
+    val indexedDocuments: Int = 0,
+    @SerialName("db_size_bytes")
+    val dbSizeBytes: Long = 0L
+)
+
+@Serializable
+@SerialName("BridgeHealthResponse")
+data class BridgeHealthResponse(
+    val status: String = "ok",
+    val version: String = "",
+    @SerialName("started_at")
+    val startedAt: String = "",
+    @SerialName("uptime_seconds")
+    val uptimeSeconds: Long = 0L,
+    val agents: Map<String, Int> = emptyMap(),
+    @SerialName("enabled_agents")
+    val enabledAgents: List<String> = emptyList(),
+    @SerialName("total_threads")
+    val totalThreads: Int = 0,
+    @SerialName("search_index")
+    val searchIndex: SearchIndexStats? = null
+)
+
+@Serializable
+@SerialName("SearchIndexRebuildResponse")
+data class SearchIndexRebuildResponse(
+    val status: String = "ok",
+    val indexed: Int = 0,
+    val skipped: Int = 0,
+    val removed: Int = 0,
+    @SerialName("indexed_conversations")
+    val indexedConversations: Int = 0,
+    @SerialName("indexed_documents")
+    val indexedDocuments: Int = 0,
+    @SerialName("db_size_bytes")
+    val dbSizeBytes: Long = 0L
+)

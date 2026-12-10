@@ -80,7 +80,10 @@ fun SettingsScreen(
     onCheckUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
     onDisconnect: () -> Unit,
-    onClearError: () -> Unit
+    onClearError: () -> Unit,
+    onHealthCheck: () -> Unit,
+    onRebuildSearchIndex: () -> Unit,
+    onClearSearchRebuildMessage: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
@@ -102,6 +105,18 @@ fun SettingsScreen(
         if (!msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             onClearError()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        onHealthCheck()
+    }
+
+    LaunchedEffect(state.searchRebuildResultMessage) {
+        val msg = state.searchRebuildResultMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            onClearSearchRebuildMessage()
         }
     }
 
@@ -405,6 +420,16 @@ fun SettingsScreen(
                 }
             }
 
+            // Section 3.5: Server Diagnostics
+            SettingsSectionTitle(stringResource(R.string.settings_section_diagnostics))
+            ServerDiagnosticsCard(
+                health = state.bridgeHealth,
+                isLoading = state.isLoadingBridgeHealth,
+                isRebuilding = state.isRebuildingSearchIndex,
+                onRefresh = onHealthCheck,
+                onRebuildIndex = onRebuildSearchIndex
+            )
+            
             // Section 4: App Info
             SettingsSectionTitle(stringResource(R.string.settings_section_app))
             Card(modifier = Modifier.fillMaxWidth()) {

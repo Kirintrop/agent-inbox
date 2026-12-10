@@ -12,8 +12,10 @@ import com.agentinbox.app.data.ThemeMode
 import com.agentinbox.app.data.AppVersionInfo
 import com.agentinbox.app.data.AuthConfig
 import com.agentinbox.app.data.BridgeApiClient
+import com.agentinbox.app.data.BridgeHealthResponse
 import com.agentinbox.app.data.ModelOption
 import com.agentinbox.app.data.QrPairPayload
+import com.agentinbox.app.data.SearchIndexStats
 import com.agentinbox.app.data.ThreadDetail
 import com.agentinbox.app.data.ThreadExportResponse
 import com.agentinbox.app.data.ThreadMessage
@@ -79,7 +81,11 @@ data class InboxUiState(
     val workspaceBrowseError: String? = null,
     val settings: AppSettings = AppSettings(),
     val isBulkUpdating: Boolean = false,
-    val isExportingThread: Boolean = false
+    val isExportingThread: Boolean = false,
+    val bridgeHealth: BridgeHealthResponse? = null,
+    val isLoadingBridgeHealth: Boolean = false,
+    val isRebuildingSearchIndex: Boolean = false,
+    val searchRebuildResultMessage: String? = null
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
         return threadId?.let { draftAttachments[it] }.orEmpty()
@@ -1223,6 +1229,74 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun loadBridgeHealth() {
+        val auth = _uiState.value.auth ?: return
+        if (_uiState.value.isLoadingBridgeHealth) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingBridgeHealth = true) }
+            runCatching {
+                BridgeApiClient.getHealth(baseUrl = auth.baseUrl)
+            }.onSuccess { res ->
+                _uiState.update {
+                    it.copy(
+                        bridgeHealth = res,
+                        isLoadingBridgeHealth = false
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoadingBridgeHealth = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun rebuildSearchIndex() {
+        val auth = _uiState.value.auth ?: return
+        if (_uiState.value.isRebuildingSearchIndex) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isRebuildingSearchIndex = true,
+                    searchRebuildResultMessage = null,
+                    errorMessage = null
+                )
+            }
+            runCatching {
+                BridgeApiClient.rebuildSearchIndex(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken
+                )
+            }.onSuccess { res ->
+                val updatedStats = SearchIndexStats(
+                    indexedConversations = res.indexedConversations,
+                    indexedDocuments = res.indexedDocuments,
+                    dbSizeBytes = res.dbSizeBytes
+                )
+                val msg = getApplication<Application>().getString(
+                    R.string.diagnostics_rebuild_done,
+                    res.indexed,
+                    res.indexedConversations,
+                    res.indexedDocuments
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        bridgeHealth = state.bridgeHealth?.copy(searchIndex = updatedStats),
+                        isRebuildingSearchIndex = false,
+                        searchRebuildResultMessage = msg
+                    )
+                }
+                loadBridgeHealth()
+            }.onFailure { err ->
+                _uiState.update { it.copy(isRebuildingSearchIndex = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun clearSearchRebuildMessage() {
+        _uiState.update { it.copy(searchRebuildResultMessage = null) }
+    }
+
     fun disconnect() {
         replyPollJob?.cancel()
         viewModelScope.launch {
@@ -1232,11 +1306,15 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     auth = null,
                     selectedThreadId = null,
                     selectedDetail = null,
-                    errorMessage = null
+                    errorMessage = null,
+                    bridgeHealth = null,
+                    searchRebuildResultMessage = null
                 )
             }
         }
     }
+
+
 
     private suspend fun handleApiError(
         err: Throwable,
