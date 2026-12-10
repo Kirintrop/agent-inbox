@@ -54,6 +54,8 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
@@ -161,6 +163,8 @@ fun InboxScreen(
     onToggleStar: (ThreadSummary) -> Unit,
     onToggleUnread: (ThreadSummary) -> Unit,
     onToggleArchive: (ThreadSummary) -> Unit,
+    onTogglePin: (ThreadSummary) -> Unit,
+    onRenameThread: (threadId: String, title: String) -> Unit,
     onClearError: () -> Unit,
     onCheckUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
@@ -382,6 +386,8 @@ fun InboxScreen(
                                 onToggleStar = onToggleStar,
                                 onToggleUnread = onToggleUnread,
                                 onToggleArchive = handleToggleArchive,
+                                onTogglePin = onTogglePin,
+                                onRenameThread = onRenameThread,
                                 onSendReply = onSendReply,
                                 onCancelRun = onCancelRun,
                                 onRewindMessage = onRewindMessage,
@@ -447,6 +453,8 @@ fun InboxScreen(
                                 onToggleStar = onToggleStar,
                                 onToggleUnread = onToggleUnread,
                                 onToggleArchive = handleToggleArchive,
+                                onTogglePin = onTogglePin,
+                                onRenameThread = onRenameThread,
                                 onSendReply = onSendReply,
                                 onCancelRun = onCancelRun,
                                 onRewindMessage = onRewindMessage,
@@ -672,6 +680,14 @@ private fun ThreadListRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AgentBadge(agent = thread.agent)
+            if (thread.pinned) {
+                Icon(
+                    imageVector = Icons.Default.PushPin,
+                    contentDescription = stringResource(R.string.pin_thread),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
             if (thread.archived) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -778,6 +794,8 @@ private fun ThreadDetailPane(
     onToggleStar: (ThreadSummary) -> Unit,
     onToggleUnread: (ThreadSummary) -> Unit,
     onToggleArchive: (ThreadSummary) -> Unit,
+    onTogglePin: (ThreadSummary) -> Unit,
+    onRenameThread: (threadId: String, title: String) -> Unit,
     onSendReply: (String, Boolean) -> Unit,
     onCancelRun: () -> Unit,
     onRewindMessage: (messageId: String, inclusive: Boolean) -> Unit,
@@ -824,8 +842,55 @@ private fun ThreadDetailPane(
         starred = detail.starred,
         archived = detail.archived,
         labels = detail.labels,
-        messageCount = detail.messageCount
+        messageCount = detail.messageCount,
+        pinned = detail.pinned,
+        customTitle = detail.customTitle
     )
+
+    var showRenameDialog by remember(detail.id) { mutableStateOf(false) }
+    var renameInput by remember(detail.id, detail.title) { mutableStateOf(detail.customTitle ?: detail.title) }
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text(stringResource(R.string.rename_thread)) },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    placeholder = { Text(stringResource(R.string.rename_thread_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRenameThread(detail.id, renameInput)
+                        showRenameDialog = false
+                    }
+                ) {
+                    Text(stringResource(R.string.save_title))
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (!detail.customTitle.isNullOrBlank()) {
+                        TextButton(
+                            onClick = {
+                                onRenameThread(detail.id, "")
+                                showRenameDialog = false
+                            }
+                        ) {
+                            Text(stringResource(R.string.reset_title))
+                        }
+                    }
+                    TextButton(onClick = { showRenameDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+            }
+        )
+    }
 
     var showInChatSearch by remember(detail.id) { mutableStateOf(initialSearchQuery.isNotBlank()) }
     var inChatQuery by remember(detail.id) { mutableStateOf(initialSearchQuery) }
@@ -862,13 +927,29 @@ private fun ThreadDetailPane(
                         )
                     }
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = detail.title.ifBlank { detail.id },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.clickable {
+                            renameInput = detail.customTitle ?: detail.title
+                            showRenameDialog = true
+                        }
+                    ) {
+                        Text(
+                            text = detail.title.ifBlank { detail.id },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = stringResource(R.string.rename_thread),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
 
                 IconButton(onClick = {
@@ -889,6 +970,13 @@ private fun ThreadDetailPane(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = stringResource(R.string.reload_thread)
+                    )
+                }
+                IconButton(onClick = { onTogglePin(summary) }) {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = stringResource(if (detail.pinned) R.string.unpin_thread else R.string.pin_thread),
+                        tint = if (detail.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = { onToggleStar(summary) }) {

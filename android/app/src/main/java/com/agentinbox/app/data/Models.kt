@@ -21,7 +21,10 @@ data class ThreadSummary(
     val archived: Boolean,
     val labels: List<String> = emptyList(),
     @SerialName("message_count")
-    val messageCount: Int = 0
+    val messageCount: Int = 0,
+    val pinned: Boolean = false,
+    @SerialName("custom_title")
+    val customTitle: String? = null
 )
 
 @Serializable
@@ -54,6 +57,9 @@ data class ThreadDetail(
     val labels: List<String> = emptyList(),
     @SerialName("message_count")
     val messageCount: Int = 0,
+    val pinned: Boolean = false,
+    @SerialName("custom_title")
+    val customTitle: String? = null,
     val messages: List<ThreadMessage> = emptyList()
 )
 
@@ -72,7 +78,10 @@ data class ThreadStatePatch(
     val unread: Boolean? = null,
     val starred: Boolean? = null,
     val archived: Boolean? = null,
-    val labels: List<String>? = null
+    val labels: List<String>? = null,
+    val pinned: Boolean? = null,
+    @SerialName("custom_title")
+    val customTitle: String? = null
 )
 
 @Serializable

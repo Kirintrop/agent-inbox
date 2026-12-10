@@ -155,4 +155,10 @@
     <string name="in_chat_search_prev">Previous match</string>
     <string name="in_chat_search_next">Next match</string>
     <string name="in_chat_search_close">Close search</string>
+    <string name="pin_thread">Pin thread</string>
+    <string name="unpin_thread">Unpin thread</string>
+    <string name="rename_thread">Rename thread</string>
+    <string name="rename_thread_hint">Custom title (leave blank to reset)</string>
+    <string name="save_title">Save</string>
+    <string name="reset_title">Reset</string>
 </resources>

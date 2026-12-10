@@ -146,6 +146,8 @@ class MainActivity : ComponentActivity() {
                             onToggleStar = { viewModel.toggleStar(it) },
                             onToggleUnread = { viewModel.toggleUnread(it) },
                             onToggleArchive = { viewModel.toggleArchive(it) },
+                            onTogglePin = { viewModel.togglePin(it) },
+                            onRenameThread = { threadId, title -> viewModel.renameThread(threadId, title) },
                             onClearError = {
                                 viewModel.clearError()
                                 playUpdateController.clearMessage()

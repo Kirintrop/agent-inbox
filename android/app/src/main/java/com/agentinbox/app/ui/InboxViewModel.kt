@@ -552,6 +552,14 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         applyStatePatch(thread.id, ThreadStatePatch(archived = !thread.archived))
     }
 
+    fun togglePin(thread: ThreadSummary) {
+        applyStatePatch(thread.id, ThreadStatePatch(pinned = !thread.pinned))
+    }
+
+    fun renameThread(threadId: String, newTitle: String) {
+        applyStatePatch(threadId, ThreadStatePatch(customTitle = newTitle.trim()))
+    }
+
     fun updateDraft(threadId: String, text: String) {
         if (threadId.isBlank()) return
         _uiState.update { state ->
@@ -816,16 +824,19 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     patch = patch
                 )
             }.onSuccess { updated ->
-                val newList = _uiState.value.threads.map {
-                    if (it.id == updated.id) updated else it
-                }
+                val newList = _uiState.value.threads
+                    .map { if (it.id == updated.id) updated else it }
+                    .sortedWith(compareByDescending<ThreadSummary> { it.pinned }.thenByDescending { it.updatedAt })
                 val newDetail = _uiState.value.selectedDetail?.let { d ->
                     if (d.id == updated.id) {
                         d.copy(
+                            title = updated.title,
                             unread = updated.unread,
                             starred = updated.starred,
                             archived = updated.archived,
-                            labels = updated.labels
+                            labels = updated.labels,
+                            pinned = updated.pinned,
+                            customTitle = updated.customTitle
                         )
                     } else d
                 }
