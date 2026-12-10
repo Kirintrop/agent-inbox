@@ -17,6 +17,8 @@ class ThreadSummary(BaseModel):
     archived: bool
     labels: list[str]
     message_count: int
+    pinned: bool = False
+    custom_title: Optional[str] = None
 
 class ThreadMessage(BaseModel):
     id: str
@@ -39,6 +41,8 @@ class ThreadStatePatch(BaseModel):
     starred: Optional[bool] = None
     archived: Optional[bool] = None
     labels: Optional[list[str]] = None
+    pinned: Optional[bool] = None
+    custom_title: Optional[str] = None
 
 class PairCreateResponse(BaseModel):
     pair_token: str

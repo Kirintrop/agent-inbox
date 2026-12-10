@@ -134,9 +134,13 @@ def authenticate_user(authorization: Optional[str] = Header(default=None)):
 def apply_state_override(thread: ThreadSummary, state: Optional[dict]) -> ThreadSummary:
     updates = {}
     if state:
-        for key in ("unread", "starred", "archived", "labels"):
+        for key in ("unread", "starred", "archived", "labels", "pinned"):
             if state.get(key) is not None:
                 updates[key] = state[key]
+        custom_title = state.get("custom_title")
+        if isinstance(custom_title, str) and custom_title.strip():
+            updates["custom_title"] = custom_title.strip()
+            updates["title"] = custom_title.strip()
     if ReplyDispatcher.is_running(thread.id):
         updates["status"] = "running"
     return thread.model_copy(update=updates) if updates else thread
@@ -507,6 +511,7 @@ def list_threads(
     status: Optional[str] = None,
     q: Optional[str] = None,
     unread_only: bool = False,
+    pinned_only: bool = False,
     include_archived: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -533,10 +538,12 @@ def list_threads(
         threads = search_threads(threads, q, enabled)
     if unread_only:
         threads = [t for t in threads if t.unread]
+    if pinned_only:
+        threads = [t for t in threads if t.pinned]
     if not include_archived:
         threads = [t for t in threads if not t.archived]
 
-    threads.sort(key=lambda t: parse_epoch(t.updated_at), reverse=True)
+    threads.sort(key=lambda t: (1 if t.pinned else 0, parse_epoch(t.updated_at)), reverse=True)
     total = len(threads)
     items = threads[offset : offset + limit]
     return ThreadListResponse(items=items, total=total, limit=limit, offset=offset)

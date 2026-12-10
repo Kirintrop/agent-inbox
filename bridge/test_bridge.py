@@ -450,3 +450,43 @@ def test_health_includes_uptime_and_version(client):
     assert isinstance(data["uptime_seconds"], int)
     assert data["uptime_seconds"] >= 0
     assert isinstance(data["started_at"], str) and "T" in data["started_at"]
+
+
+def test_thread_pin_and_custom_title(client):
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Older thread (hermes:h1) is pinned and renamed -> should float to top
+    patch_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"pinned": True, "custom_title": "Pinned Priority Task"},
+        headers=headers,
+    )
+    assert patch_res.status_code == 200
+    patched = patch_res.json()
+    assert patched["pinned"] is True
+    assert patched["custom_title"] == "Pinned Priority Task"
+    assert patched["title"] == "Pinned Priority Task"
+
+    # List should put pinned thread first
+    listed = client.get("/api/v1/threads", headers=headers).json()
+    assert listed["items"][0]["id"] == "hermes:h1"
+    assert listed["items"][0]["pinned"] is True
+
+    # pinned_only filter returns only pinned threads
+    pinned_list = client.get("/api/v1/threads?pinned_only=true", headers=headers).json()
+    assert pinned_list["total"] == 1
+    assert pinned_list["items"][0]["id"] == "hermes:h1"
+
+    # Empty custom_title clears override and restores original title
+    clear_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"custom_title": "", "pinned": False},
+        headers=headers,
+    )
+    assert clear_res.status_code == 200
+    cleared = clear_res.json()
+    assert cleared["pinned"] is False
+    assert cleared["custom_title"] is None
+    assert cleared["title"] == "Hermes Task"
