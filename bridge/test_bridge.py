@@ -439,3 +439,14 @@ def test_pair_tailscale_forbidden_external(monkeypatch):
     res = c.post("/api/v1/pair/tailscale")
     assert res.status_code == 403
     assert "not an authorized Tailscale node" in res.json()["detail"]
+
+
+def test_health_includes_uptime_and_version(client):
+    res = client.get("/api/v1/health")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "ok"
+    assert data["version"] == "0.1.0"
+    assert isinstance(data["uptime_seconds"], int)
+    assert data["uptime_seconds"] >= 0
+    assert isinstance(data["started_at"], str) and "T" in data["started_at"]

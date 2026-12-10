@@ -1,9 +1,11 @@
+from contextlib import asynccontextmanager
 import hashlib
 import json
 import os
 import socket
 import ipaddress
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -41,13 +43,18 @@ from .search_index import search_threads
 from .state_store import StateStore
 from .uploads import resolve_uploaded_file, save_uploaded_bytes
 
-app = FastAPI(title="Agent Inbox Bridge API", version="0.1.0")
+BRIDGE_STARTED_AT = time.time()
+BRIDGE_STARTED_AT_ISO = datetime.fromtimestamp(BRIDGE_STARTED_AT, tz=timezone.utc).isoformat()
 
 
-@app.on_event("startup")
-def _prewarm_models_on_startup() -> None:
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
     if not os.environ.get("PYTEST_CURRENT_TEST"):
         ModelCatalog.prewarm()
+    yield
+
+
+app = FastAPI(title="Agent Inbox Bridge API", version="0.1.0", lifespan=lifespan)
 
 # Define the APK debug directory path
 APK_DEBUG_DIR = Path(
@@ -188,6 +195,9 @@ def health():
     enabled_agents = [name for name, info in detected.items() if info["enabled"]]
     return {
         "status": "ok",
+        "version": app.version,
+        "started_at": BRIDGE_STARTED_AT_ISO,
+        "uptime_seconds": max(0, int(time.time() - BRIDGE_STARTED_AT)),
         "agents": {"agy": agy_count, "hermes": hermes_count},
         "detected_agents": detected,
         "enabled_agents": enabled_agents,
