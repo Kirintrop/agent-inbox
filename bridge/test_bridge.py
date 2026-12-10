@@ -735,3 +735,73 @@ def test_thread_note_save_preserve_and_clear(client):
 
     after_detail = client.get("/api/v1/threads/hermes:h1", headers=headers).json()
     assert after_detail["note"] is None
+
+
+def test_get_thread_messages_pagination_and_filters(client, tmp_path):
+    hermes_db = tmp_path / "hermes_state.db"
+    now = time.time() - 500
+    hcon = sqlite3.connect(str(hermes_db))
+    hcon.execute(
+        "INSERT INTO messages (session_id, role, content, tool_name, timestamp, active) VALUES (?, ?, ?, ?, ?, ?)",
+        ("h1", "thinking", "Analyzing server metrics", None, now + 1, 1),
+    )
+    hcon.execute(
+        "INSERT INTO messages (session_id, role, content, tool_name, timestamp, active) VALUES (?, ?, ?, ?, ?, ?)",
+        ("h1", "tool", "uptime output", "run_command", now + 2, 1),
+    )
+    hcon.execute(
+        "INSERT INTO messages (session_id, role, content, tool_name, timestamp, active) VALUES (?, ?, ?, ?, ?, ?)",
+        ("h1", "assistant", "All systems nominal", None, now + 3, 1),
+    )
+    hcon.commit()
+    hcon.close()
+
+    # Unauthenticated request must return 401
+    unauth = client.get("/api/v1/threads/hermes:h1/messages")
+    assert unauth.status_code == 401
+
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Pagination: page 1 (offset=0, limit=2)
+    p1 = client.get("/api/v1/threads/hermes:h1/messages?limit=2&offset=0", headers=headers)
+    assert p1.status_code == 200
+    b1 = p1.json()
+    assert b1["thread_id"] == "hermes:h1"
+    assert b1["total"] == 5
+    assert b1["limit"] == 2
+    assert b1["offset"] == 0
+    assert b1["has_more"] is True
+    assert [m["content"] for m in b1["items"]] == ["Check server", "Server is OK"]
+
+    # Pagination: final page (offset=4, limit=2)
+    p3 = client.get("/api/v1/threads/hermes:h1/messages?limit=2&offset=4", headers=headers)
+    assert p3.status_code == 200
+    b3 = p3.json()
+    assert b3["total"] == 5
+    assert b3["has_more"] is False
+    assert [m["content"] for m in b3["items"]] == ["All systems nominal"]
+
+    # Filter out thinking and tool messages
+    filtered = client.get(
+        "/api/v1/threads/hermes:h1/messages?include_thinking=false&include_tools=false",
+        headers=headers,
+    )
+    assert filtered.status_code == 200
+    bf = filtered.json()
+    assert bf["total"] == 3
+    assert bf["has_more"] is False
+    assert all(m["role"] not in ("thinking", "tool") for m in bf["items"])
+
+    # Reverse order (latest first)
+    desc = client.get("/api/v1/threads/hermes:h1/messages?order=desc&limit=2", headers=headers)
+    assert desc.status_code == 200
+    bd = desc.json()
+    assert bd["total"] == 5
+    assert bd["has_more"] is True
+    assert [m["content"] for m in bd["items"]] == ["All systems nominal", "uptime output"]
+
+    # Non-existent thread returns 404
+    missing = client.get("/api/v1/threads/hermes:does-not-exist/messages", headers=headers)
+    assert missing.status_code == 404

@@ -31,6 +31,14 @@ class ThreadMessage(BaseModel):
 class ThreadDetail(ThreadSummary):
     messages: list[ThreadMessage]
 
+class ThreadMessagesResponse(BaseModel):
+    thread_id: str
+    items: list[ThreadMessage]
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
+
 
 class ThreadExportResponse(BaseModel):
     thread_id: str

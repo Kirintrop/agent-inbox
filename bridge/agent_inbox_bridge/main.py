@@ -9,7 +9,7 @@ import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,6 +33,7 @@ from .models import (
     ThreadDetail,
     ThreadExportResponse,
     ThreadListResponse,
+    ThreadMessagesResponse,
     ThreadReplyRequest,
     ThreadReplyResponse,
     ThreadRewindRequest,
@@ -600,6 +601,45 @@ def get_thread(thread_id: str, _auth=Depends(authenticate_user)):
         messages = AgyAdapter.get_messages(summary.external_id)
 
     return ThreadDetail(**summary.model_dump(), messages=messages)
+
+
+@app.get("/api/v1/threads/{thread_id}/messages", response_model=ThreadMessagesResponse)
+def get_thread_messages(
+    thread_id: str,
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    include_thinking: bool = True,
+    include_tools: bool = True,
+    order: Literal["asc", "desc"] = Query(default="asc"),
+    _auth=Depends(authenticate_user),
+):
+    summary = _find_thread(thread_id)
+    if not summary:
+        raise HTTPException(status_code=404, detail="Thread not found")
+
+    if thread_id.startswith("hermes:"):
+        messages = HermesAdapter.get_messages(summary.external_id)
+    else:
+        messages = AgyAdapter.get_messages(summary.external_id)
+
+    if not include_thinking:
+        messages = [m for m in messages if m.role != "thinking"]
+    if not include_tools:
+        messages = [m for m in messages if m.role != "tool"]
+    if order == "desc":
+        messages = list(reversed(messages))
+
+    total = len(messages)
+    items = messages[offset : offset + limit]
+    has_more = (offset + len(items)) < total
+    return ThreadMessagesResponse(
+        thread_id=thread_id,
+        items=items,
+        total=total,
+        limit=limit,
+        offset=offset,
+        has_more=has_more,
+    )
 
 
 def _safe_export_filename(thread_id: str, title: str) -> str:
