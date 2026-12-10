@@ -215,3 +215,22 @@ class ThreadStatsResponse(BaseModel):
     starred: int
     running: int
     by_agent: dict[str, int]
+
+
+class UploadItem(BaseModel):
+    filename: str
+    path: str
+    size: int
+    updated_at: str
+
+
+class UploadListResponse(BaseModel):
+    items: list[UploadItem]
+    total_count: int
+    total_bytes: int
+
+
+class UploadDeleteResponse(BaseModel):
+    filename: str
+    deleted: bool
+    freed_bytes: int

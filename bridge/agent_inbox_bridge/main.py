@@ -44,12 +44,20 @@ from .models import (
     UserPreferencesResponse,
     WorkspaceBrowseResponse,
     WorkspaceListResponse,
+    UploadDeleteResponse,
+    UploadItem,
+    UploadListResponse,
     UploadResponse,
 )
 from .detector import detect_agents, get_enabled_agents
 from .search_index import get_agy_search_index, search_threads
 from .state_store import StateStore
-from .uploads import resolve_uploaded_file, save_uploaded_bytes
+from .uploads import (
+    delete_uploaded_file,
+    list_uploaded_files,
+    resolve_uploaded_file,
+    save_uploaded_bytes,
+)
 
 BRIDGE_STARTED_AT = time.time()
 BRIDGE_STARTED_AT_ISO = datetime.fromtimestamp(BRIDGE_STARTED_AT, tz=timezone.utc).isoformat()
@@ -851,6 +859,18 @@ async def upload_file(
     return UploadResponse(**saved)
 
 
+@app.get("/api/v1/uploads", response_model=UploadListResponse)
+def list_uploads(_auth=Depends(authenticate_user)):
+    raw_items = list_uploaded_files()
+    items = [UploadItem(**item) for item in raw_items]
+    total_bytes = sum(item.size for item in items)
+    return UploadListResponse(
+        items=items,
+        total_count=len(items),
+        total_bytes=total_bytes,
+    )
+
+
 @app.get("/api/v1/uploads/{filename}")
 def get_uploaded_file(
     filename: str,
@@ -863,6 +883,20 @@ def get_uploaded_file(
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     return FileResponse(path=str(file_path), filename=file_path.name)
+
+
+@app.delete("/api/v1/uploads/{filename}", response_model=UploadDeleteResponse)
+def remove_uploaded_file(
+    filename: str,
+    _auth=Depends(authenticate_user),
+):
+    try:
+        deleted = delete_uploaded_file(filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return UploadDeleteResponse(**deleted)
 
 
 @app.get("/api/v1/preferences", response_model=UserPreferencesResponse)

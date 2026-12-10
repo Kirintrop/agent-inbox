@@ -70,3 +70,41 @@ def resolve_uploaded_file(
     if candidate.parent != target_dir or not candidate.is_file():
         raise FileNotFoundError("File not found")
     return candidate
+
+
+def list_uploaded_files(upload_dir: Optional[Path] = None) -> list[Dict[str, object]]:
+    target_dir = upload_dir if upload_dir is not None else get_upload_dir()
+    if not target_dir.is_dir():
+        return []
+    entries = []
+    for item in target_dir.iterdir():
+        if not item.is_file():
+            continue
+        stat = item.stat()
+        entries.append(
+            {
+                "filename": item.name,
+                "path": str(item.resolve()),
+                "size": stat.st_size,
+                "updated_at": datetime.fromtimestamp(stat.st_mtime).isoformat(),
+                "_mtime": stat.st_mtime,
+            }
+        )
+    entries.sort(key=lambda e: e["_mtime"], reverse=True)
+    for e in entries:
+        e.pop("_mtime", None)
+    return entries
+
+
+def delete_uploaded_file(
+    filename: str,
+    upload_dir: Optional[Path] = None,
+) -> Dict[str, object]:
+    target = resolve_uploaded_file(filename, upload_dir=upload_dir)
+    size = target.stat().st_size
+    target.unlink()
+    return {
+        "filename": target.name,
+        "deleted": True,
+        "freed_bytes": size,
+    }

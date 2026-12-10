@@ -616,3 +616,40 @@ def test_thread_stats_endpoint(client):
     assert body["starred"] >= 1
     assert body["unread"] >= 1
     assert body["by_agent"].get("hermes", 0) >= 1
+
+
+def test_list_and_delete_uploads(client, tmp_path, monkeypatch):
+    upload_dir = tmp_path / "uploads"
+    monkeypatch.setenv("AGENT_INBOX_UPLOAD_DIR", str(upload_dir))
+
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Upload a sample file
+    up_res = client.post(
+        "/api/v1/uploads",
+        content=b"hello attachment",
+        headers={**headers, "X-Filename": "note.txt", "Content-Type": "text/plain"},
+    )
+    assert up_res.status_code == 200
+    saved_name = os.path.basename(up_res.json()["path"])
+
+    # List uploads
+    list_res = client.get("/api/v1/uploads", headers=headers)
+    assert list_res.status_code == 200
+    listed = list_res.json()
+    assert listed["total_count"] == 1
+    assert listed["total_bytes"] == len(b"hello attachment")
+    assert listed["items"][0]["filename"] == saved_name
+
+    # Delete upload
+    del_res = client.delete(f"/api/v1/uploads/{saved_name}", headers=headers)
+    assert del_res.status_code == 200
+    assert del_res.json()["deleted"] is True
+    assert del_res.json()["freed_bytes"] == len(b"hello attachment")
+
+    # Verify empty list and 404 on second delete
+    after_list = client.get("/api/v1/uploads", headers=headers).json()
+    assert after_list["total_count"] == 0
+    assert client.delete(f"/api/v1/uploads/{saved_name}", headers=headers).status_code == 404
