@@ -655,6 +655,42 @@ def test_list_and_delete_uploads(client, tmp_path, monkeypatch):
     assert client.delete(f"/api/v1/uploads/{saved_name}", headers=headers).status_code == 404
 
 
+def test_cleanup_uploads_dry_run_and_execute(client, tmp_path, monkeypatch):
+    upload_dir = tmp_path / "uploads_cleanup"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("AGENT_INBOX_UPLOAD_DIR", str(upload_dir))
+
+    old_file = upload_dir / "old_attachment.txt"
+    new_file = upload_dir / "new_attachment.txt"
+    old_file.write_bytes(b"old-data")
+    new_file.write_bytes(b"new-data")
+    old_ts = time.time() - (40 * 86400)
+    os.utime(old_file, (old_ts, old_ts))
+
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Dry run reports old file without deleting it
+    dry_res = client.post("/api/v1/uploads/cleanup?older_than_days=30&dry_run=true", headers=headers)
+    assert dry_res.status_code == 200
+    dry_body = dry_res.json()
+    assert dry_body["dry_run"] is True
+    assert dry_body["deleted_files"] == ["old_attachment.txt"]
+    assert dry_body["deleted_count"] == 1
+    assert dry_body["freed_bytes"] == len(b"old-data")
+    assert old_file.exists()
+
+    # Actual cleanup deletes only old file and keeps new file
+    exec_res = client.post("/api/v1/uploads/cleanup?older_than_days=30&dry_run=false", headers=headers)
+    assert exec_res.status_code == 200
+    exec_body = exec_res.json()
+    assert exec_body["dry_run"] is False
+    assert exec_body["deleted_files"] == ["old_attachment.txt"]
+    assert not old_file.exists()
+    assert new_file.exists()
+
+
 def test_thread_note_save_preserve_and_clear(client):
     pair = client.post("/api/v1/pair/create").json()
     token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]

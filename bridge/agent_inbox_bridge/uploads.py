@@ -108,3 +108,40 @@ def delete_uploaded_file(
         "deleted": True,
         "freed_bytes": size,
     }
+
+
+def cleanup_uploaded_files(
+    older_than_days: int = 30,
+    dry_run: bool = False,
+    upload_dir: Optional[Path] = None,
+) -> Dict[str, object]:
+    if older_than_days < 0:
+        raise ValueError("older_than_days must be >= 0")
+    target_dir = upload_dir if upload_dir is not None else get_upload_dir()
+    if not target_dir.is_dir():
+        return {
+            "dry_run": dry_run,
+            "older_than_days": older_than_days,
+            "deleted_files": [],
+            "deleted_count": 0,
+            "freed_bytes": 0,
+        }
+    cutoff = datetime.now().timestamp() - (older_than_days * 86400)
+    deleted_files: list[str] = []
+    freed_bytes = 0
+    for item in sorted(target_dir.iterdir(), key=lambda p: p.name):
+        if not item.is_file():
+            continue
+        stat = item.stat()
+        if stat.st_mtime <= cutoff:
+            deleted_files.append(item.name)
+            freed_bytes += stat.st_size
+            if not dry_run:
+                item.unlink()
+    return {
+        "dry_run": dry_run,
+        "older_than_days": older_than_days,
+        "deleted_files": deleted_files,
+        "deleted_count": len(deleted_files),
+        "freed_bytes": freed_bytes,
+    }

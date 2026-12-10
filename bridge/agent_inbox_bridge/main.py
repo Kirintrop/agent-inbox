@@ -44,6 +44,7 @@ from .models import (
     UserPreferencesResponse,
     WorkspaceBrowseResponse,
     WorkspaceListResponse,
+    UploadCleanupResponse,
     UploadDeleteResponse,
     UploadItem,
     UploadListResponse,
@@ -53,6 +54,7 @@ from .detector import detect_agents, get_enabled_agents
 from .search_index import get_agy_search_index, search_threads
 from .state_store import StateStore
 from .uploads import (
+    cleanup_uploaded_files,
     delete_uploaded_file,
     list_uploaded_files,
     resolve_uploaded_file,
@@ -900,6 +902,19 @@ def remove_uploaded_file(
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     return UploadDeleteResponse(**deleted)
+
+
+@app.post("/api/v1/uploads/cleanup", response_model=UploadCleanupResponse)
+def cleanup_uploads(
+    older_than_days: int = Query(default=30, ge=0, le=3650),
+    dry_run: bool = False,
+    _auth=Depends(authenticate_user),
+):
+    try:
+        result = cleanup_uploaded_files(older_than_days=older_than_days, dry_run=dry_run)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return UploadCleanupResponse(**result)
 
 
 @app.get("/api/v1/preferences", response_model=UserPreferencesResponse)

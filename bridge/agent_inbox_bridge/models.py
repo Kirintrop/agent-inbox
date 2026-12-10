@@ -236,3 +236,11 @@ class UploadDeleteResponse(BaseModel):
     filename: str
     deleted: bool
     freed_bytes: int
+
+
+class UploadCleanupResponse(BaseModel):
+    dry_run: bool
+    older_than_days: int
+    deleted_files: list[str]
+    deleted_count: int
+    freed_bytes: int
