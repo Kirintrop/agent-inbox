@@ -19,6 +19,7 @@ class ThreadSummary(BaseModel):
     message_count: int
     pinned: bool = False
     custom_title: Optional[str] = None
+    note: Optional[str] = None
 
 class ThreadMessage(BaseModel):
     id: str
@@ -50,6 +51,7 @@ class ThreadStatePatch(BaseModel):
     labels: Optional[list[str]] = None
     pinned: Optional[bool] = None
     custom_title: Optional[str] = None
+    note: Optional[str] = None
 
 
 class BulkThreadStateRequest(BaseModel):

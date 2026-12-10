@@ -157,6 +157,9 @@ def apply_state_override(thread: ThreadSummary, state: Optional[dict]) -> Thread
         if isinstance(custom_title, str) and custom_title.strip():
             updates["custom_title"] = custom_title.strip()
             updates["title"] = custom_title.strip()
+        note = state.get("note")
+        if isinstance(note, str) and note.strip():
+            updates["note"] = note.strip()
     if ReplyDispatcher.is_running(thread.id):
         updates["status"] = "running"
     return thread.model_copy(update=updates) if updates else thread

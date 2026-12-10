@@ -46,7 +46,8 @@ class StateStore:
                     labels_json TEXT,
                     updated_at REAL,
                     pinned INTEGER,
-                    custom_title TEXT
+                    custom_title TEXT,
+                    note TEXT
                 )
             ''')
             cols = {row[1] for row in conn.execute("PRAGMA table_info(thread_states)").fetchall()}
@@ -54,6 +55,8 @@ class StateStore:
                 conn.execute("ALTER TABLE thread_states ADD COLUMN pinned INTEGER")
             if "custom_title" not in cols:
                 conn.execute("ALTER TABLE thread_states ADD COLUMN custom_title TEXT")
+            if "note" not in cols:
+                conn.execute("ALTER TABLE thread_states ADD COLUMN note TEXT")
             # Ensure jwt_secret exists
             cursor = conn.execute("SELECT value FROM config WHERE key = 'jwt_secret'")
             if not cursor.fetchone():
@@ -107,12 +110,12 @@ class StateStore:
     def get_thread_state(self, thread_id: str) -> dict:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
-                "SELECT unread, starred, archived, labels_json, updated_at, pinned, custom_title FROM thread_states WHERE thread_id = ?",
+                "SELECT unread, starred, archived, labels_json, updated_at, pinned, custom_title, note FROM thread_states WHERE thread_id = ?",
                 (thread_id,)
             )
             row = cursor.fetchone()
             if row:
-                unread, starred, archived, labels_json, updated_at, pinned, custom_title = row
+                unread, starred, archived, labels_json, updated_at, pinned, custom_title, note = row
                 return {
                     "unread": bool(unread) if unread is not None else None,
                     "starred": bool(starred) if starred is not None else None,
@@ -121,17 +124,18 @@ class StateStore:
                     "updated_at": updated_at,
                     "pinned": bool(pinned) if pinned is not None else None,
                     "custom_title": custom_title,
+                    "note": note,
                 }
             return None
 
     def get_all_thread_states(self) -> dict[str, dict]:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
-                "SELECT thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title FROM thread_states"
+                "SELECT thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note FROM thread_states"
             )
             result = {}
             for row in cursor.fetchall():
-                thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title = row
+                thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note = row
                 result[thread_id] = {
                     "unread": bool(unread) if unread is not None else None,
                     "starred": bool(starred) if starred is not None else None,
@@ -140,19 +144,20 @@ class StateStore:
                     "updated_at": updated_at,
                     "pinned": bool(pinned) if pinned is not None else None,
                     "custom_title": custom_title,
+                    "note": note,
                 }
             return result
 
     def update_thread_state(self, thread_id: str, patch: ThreadStatePatch) -> dict:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
-                "SELECT unread, starred, archived, labels_json, updated_at, pinned, custom_title FROM thread_states WHERE thread_id = ?",
+                "SELECT unread, starred, archived, labels_json, updated_at, pinned, custom_title, note FROM thread_states WHERE thread_id = ?",
                 (thread_id,)
             )
             row = cursor.fetchone()
             existing = {}
             if row:
-                unread, starred, archived, labels_json, updated_at, pinned, custom_title = row
+                unread, starred, archived, labels_json, updated_at, pinned, custom_title, note = row
                 existing = {
                     "unread": bool(unread) if unread is not None else None,
                     "starred": bool(starred) if starred is not None else None,
@@ -161,6 +166,7 @@ class StateStore:
                     "updated_at": updated_at,
                     "pinned": bool(pinned) if pinned is not None else None,
                     "custom_title": custom_title,
+                    "note": note,
                 }
 
             # Merge patch values
@@ -174,15 +180,20 @@ class StateStore:
                 new_custom_title = cleaned_title if cleaned_title else None
             else:
                 new_custom_title = existing.get("custom_title")
+            if patch.note is not None:
+                cleaned_note = patch.note.strip()
+                new_note = cleaned_note if cleaned_note else None
+            else:
+                new_note = existing.get("note")
             new_updated_at = time.time()
 
             conn.execute(
                 """
                 INSERT OR REPLACE INTO thread_states 
-                (thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (thread_id, new_unread, new_starred, new_archived, json.dumps(new_labels), new_updated_at, new_pinned, new_custom_title)
+                (thread_id, new_unread, new_starred, new_archived, json.dumps(new_labels), new_updated_at, new_pinned, new_custom_title, new_note)
             )
             return {
                 "unread": new_unread,
@@ -192,6 +203,7 @@ class StateStore:
                 "updated_at": new_updated_at,
                 "pinned": new_pinned,
                 "custom_title": new_custom_title,
+                "note": new_note,
             }
 
     def get_preferences(self) -> dict | None:

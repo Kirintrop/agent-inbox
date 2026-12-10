@@ -653,3 +653,49 @@ def test_list_and_delete_uploads(client, tmp_path, monkeypatch):
     after_list = client.get("/api/v1/uploads", headers=headers).json()
     assert after_list["total_count"] == 0
     assert client.delete(f"/api/v1/uploads/{saved_name}", headers=headers).status_code == 404
+
+
+def test_thread_note_save_preserve_and_clear(client):
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Save note with surrounding whitespace
+    save_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"note": "  Check deployment logs tomorrow  "},
+        headers=headers,
+    )
+    assert save_res.status_code == 200
+    assert save_res.json()["note"] == "Check deployment logs tomorrow"
+
+    # Verify note is returned in thread detail and list
+    detail_res = client.get("/api/v1/threads/hermes:h1", headers=headers)
+    assert detail_res.status_code == 200
+    assert detail_res.json()["note"] == "Check deployment logs tomorrow"
+
+    list_res = client.get("/api/v1/threads", headers=headers).json()
+    h1_item = next(item for item in list_res["items"] if item["id"] == "hermes:h1")
+    assert h1_item["note"] == "Check deployment logs tomorrow"
+
+    # Patching another field without note preserves existing note
+    other_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"starred": True},
+        headers=headers,
+    )
+    assert other_res.status_code == 200
+    assert other_res.json()["starred"] is True
+    assert other_res.json()["note"] == "Check deployment logs tomorrow"
+
+    # Passing empty/whitespace note clears it to None
+    clear_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"note": "   "},
+        headers=headers,
+    )
+    assert clear_res.status_code == 200
+    assert clear_res.json()["note"] is None
+
+    after_detail = client.get("/api/v1/threads/hermes:h1", headers=headers).json()
+    assert after_detail["note"] is None
