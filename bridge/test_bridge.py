@@ -562,3 +562,34 @@ def test_health_search_index_and_rebuild(client):
     assert isinstance(body["indexed_conversations"], int)
     assert isinstance(body["indexed_documents"], int)
     assert body["db_size_bytes"] >= 0
+
+
+def test_workspace_label_filters_and_labels_endpoint(client):
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Assign labels to hermes:h1
+    patch_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"labels": ["ops", "urgent"]},
+        headers=headers,
+    )
+    assert patch_res.status_code == 200
+
+    # Filter by workspace (trailing slash normalized)
+    ws_res = client.get("/api/v1/threads?workspace=/home/testuser/", headers=headers).json()
+    assert ws_res["total"] >= 1
+    assert all(item["workspace"].rstrip("/") == "/home/testuser" for item in ws_res["items"])
+
+    # Filter by label
+    lbl_res = client.get("/api/v1/threads?label=urgent", headers=headers).json()
+    assert lbl_res["total"] == 1
+    assert lbl_res["items"][0]["id"] == "hermes:h1"
+
+    # List aggregated labels
+    labels_res = client.get("/api/v1/labels", headers=headers)
+    assert labels_res.status_code == 200
+    labels = labels_res.json()["labels"]
+    assert {"name": "ops", "count": 1} in labels
+    assert {"name": "urgent", "count": 1} in labels

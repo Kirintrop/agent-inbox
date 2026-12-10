@@ -195,3 +195,12 @@ class SearchIndexRebuildResponse(BaseModel):
     indexed_conversations: int
     indexed_documents: int
     db_size_bytes: int
+
+
+class LabelStat(BaseModel):
+    name: str
+    count: int
+
+
+class LabelListResponse(BaseModel):
+    labels: list[LabelStat]

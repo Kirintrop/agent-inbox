@@ -20,6 +20,8 @@ from .models import (
     AgentModelsResponse,
     BulkThreadStateRequest,
     BulkThreadStateResponse,
+    LabelListResponse,
+    LabelStat,
     PairCreateResponse,
     PairExchangeRequest,
     PairExchangeResponse,
@@ -517,6 +519,8 @@ def list_threads(
     agent: Optional[str] = None,
     status: Optional[str] = None,
     q: Optional[str] = None,
+    workspace: Optional[str] = None,
+    label: Optional[str] = None,
     unread_only: bool = False,
     pinned_only: bool = False,
     starred_only: bool = False,
@@ -543,6 +547,12 @@ def list_threads(
         threads = [t for t in threads if t.agent == agent]
     if status:
         threads = [t for t in threads if t.status == status]
+    if workspace:
+        target_ws = workspace.strip().rstrip("/")
+        threads = [t for t in threads if (t.workspace or "").strip().rstrip("/") == target_ws]
+    if label:
+        target_label = label.strip()
+        threads = [t for t in threads if target_label in (t.labels or [])]
     if q:
         threads = search_threads(threads, q, enabled)
     if unread_only:
@@ -901,3 +911,29 @@ def bulk_update_thread_state(
 def rebuild_search_index(_auth=Depends(authenticate_user)):
     result = get_agy_search_index().rebuild()
     return SearchIndexRebuildResponse(**result)
+
+
+@app.get("/api/v1/labels", response_model=LabelListResponse)
+def list_labels(include_archived: bool = False, _auth=Depends(authenticate_user)):
+    store = get_state_store()
+    overrides = store.get_all_thread_states()
+    enabled = set(get_enabled_agents())
+    raw_threads = []
+    if "hermes" in enabled:
+        raw_threads.extend(HermesAdapter.get_threads())
+    if "agy" in enabled:
+        raw_threads.extend(AgyAdapter.get_threads())
+    counts: dict[str, int] = {}
+    for raw in raw_threads:
+        t = apply_state_override(raw, overrides.get(raw.id))
+        if not include_archived and t.archived:
+            continue
+        for lbl in t.labels or []:
+            cleaned = (lbl or "").strip()
+            if cleaned:
+                counts[cleaned] = counts.get(cleaned, 0) + 1
+    items = [
+        LabelStat(name=name, count=count)
+        for name, count in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+    return LabelListResponse(labels=items)
