@@ -568,4 +568,19 @@ object BridgeApiClient {
         val body = executeRequest(request)
         json.decodeFromString(DeviceRevokeResponse.serializer(), body)
     }
+
+    suspend fun listLabels(
+        baseUrl: String,
+        accessToken: String,
+        includeArchived: Boolean = false
+    ): LabelListResponse = withContext(Dispatchers.IO) {
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/labels?include_archived=$includeArchived"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(LabelListResponse.serializer(), body)
+    }
 }

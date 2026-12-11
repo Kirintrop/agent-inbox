@@ -28,6 +28,7 @@ import com.agentinbox.app.data.ThreadStatsResponse
 import com.agentinbox.app.data.ThreadSummary
 import com.agentinbox.app.data.UnauthorizedException
 import com.agentinbox.app.data.DeviceInfo
+import com.agentinbox.app.data.LabelStat
 import com.agentinbox.app.widget.InboxWidget
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -108,7 +109,9 @@ data class InboxUiState(
     val pairedDevices: List<DeviceInfo> = emptyList(),
     val isLoadingDevices: Boolean = false,
     val revokingDeviceId: String? = null,
-    val deviceActionMessage: String? = null
+    val deviceActionMessage: String? = null,
+    val availableLabels: List<LabelStat> = emptyList(),
+    val selectedLabel: String? = null
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
         return threadId?.let { draftAttachments[it] }.orEmpty()
@@ -145,7 +148,8 @@ data class InboxUiState(
                 ).lowercase()
                 terms.all { haystack.contains(it) }
             }
-            matchFilter && matchQuery
+            val matchLabel = selectedLabel == null || t.labels.contains(selectedLabel)
+            matchFilter && matchLabel && matchQuery
         }
     }
 }
@@ -347,6 +351,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(threadStats = stats) }
             }
         }
+        refreshLabels()
         val currentId = _uiState.value.selectedThreadId
         if (currentId != null && currentId != NEW_SESSION_THREAD_ID && !currentId.startsWith("pending-new-")) {
             reloadSelectedThread(silent = true)
@@ -611,6 +616,61 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateThreadNote(threadId: String, note: String) {
         applyStatePatch(threadId, ThreadStatePatch(note = note.trim()))
+    }
+
+    fun refreshLabels() {
+        val auth = _uiState.value.auth ?: return
+        viewModelScope.launch {
+            runCatching {
+                BridgeApiClient.listLabels(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken
+                )
+            }.onSuccess { res ->
+                _uiState.update { state ->
+                    val stillExists = state.selectedLabel != null &&
+                        res.labels.any { it.name == state.selectedLabel }
+                    state.copy(
+                        availableLabels = res.labels,
+                        selectedLabel = if (stillExists) state.selectedLabel else null
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectLabel(label: String?) {
+        _uiState.update { state ->
+            val next = if (label != null && state.selectedLabel == label) null else label
+            state.copy(selectedLabel = next)
+        }
+    }
+
+    fun updateThreadLabels(threadId: String, labels: List<String>) {
+        val cleaned = labels.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val auth = _uiState.value.auth ?: return
+        viewModelScope.launch {
+            runCatching {
+                BridgeApiClient.patchThreadState(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId,
+                    patch = ThreadStatePatch(labels = cleaned)
+                )
+            }.onSuccess { updated ->
+                val newList = _uiState.value.threads
+                    .map { if (it.id == updated.id) updated else it }
+                    .sortedWith(compareByDescending<ThreadSummary> { it.pinned }.thenByDescending { it.updatedAt })
+                val newDetail = _uiState.value.selectedDetail?.let { d ->
+                    if (d.id == updated.id) d.copy(labels = updated.labels) else d
+                }
+                _uiState.update { it.copy(threads = newList, selectedDetail = newDetail) }
+                store.saveCachedThreads(newList)
+                refreshLabels()
+            }.onFailure { err ->
+                handleApiError(err)
+            }
+        }
     }
 
     fun updateDraft(threadId: String, text: String) {
@@ -1694,7 +1754,9 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     uploadActionMessage = null,
                     pendingShare = null,
                     pairedDevices = emptyList(),
-                    deviceActionMessage = null
+                    deviceActionMessage = null,
+                    availableLabels = emptyList(),
+                    selectedLabel = null
                 )
             }
         }

@@ -71,7 +71,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
+import com.agentinbox.app.data.LabelStat
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Unarchive
@@ -174,6 +176,8 @@ fun InboxScreen(
     onTogglePin: (ThreadSummary) -> Unit,
     onRenameThread: (threadId: String, title: String) -> Unit,
     onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
+    onSelectLabel: (String?) -> Unit = {},
+    onUpdateThreadLabels: (threadId: String, labels: List<String>) -> Unit = { _, _ -> },
     onBulkMarkRead: (List<String>) -> Unit,
     onBulkArchive: (List<String>) -> Unit,
     onExportThread: (threadId: String, includeThinking: Boolean, includeTools: Boolean, onExported: (ThreadExportResponse) -> Unit) -> Unit,
@@ -361,6 +365,7 @@ fun InboxScreen(
                                     onRemoveSearchHistory = onRemoveSearchHistory,
                                     onClearSearchHistory = onClearSearchHistory,
                                     onFilterChange = onFilterChange,
+                                    onSelectLabel = onSelectLabel,
                                     onSelectThread = { onSelectThread(it) },
                                     onToggleStar = onToggleStar,
                                     onToggleArchive = handleToggleArchive,
@@ -406,6 +411,8 @@ fun InboxScreen(
                                 onTogglePin = onTogglePin,
                                 onRenameThread = onRenameThread,
                                 onUpdateThreadNote = onUpdateThreadNote,
+                                availableLabels = state.availableLabels,
+                                onUpdateThreadLabels = onUpdateThreadLabels,
                                 onExportThread = onExportThread,
                                 onSendReply = onSendReply,
                                 onCancelRun = onCancelRun,
@@ -436,6 +443,7 @@ fun InboxScreen(
                             onRemoveSearchHistory = onRemoveSearchHistory,
                             onClearSearchHistory = onClearSearchHistory,
                             onFilterChange = onFilterChange,
+                            onSelectLabel = onSelectLabel,
                             onSelectThread = { onSelectThread(it) },
                             onToggleStar = onToggleStar,
                             onToggleArchive = handleToggleArchive,
@@ -480,6 +488,8 @@ fun InboxScreen(
                                 onTogglePin = onTogglePin,
                                 onRenameThread = onRenameThread,
                                 onUpdateThreadNote = onUpdateThreadNote,
+                                availableLabels = state.availableLabels,
+                                onUpdateThreadLabels = onUpdateThreadLabels,
                                 onExportThread = onExportThread,
                                 onSendReply = onSendReply,
                                 onCancelRun = onCancelRun,
@@ -515,6 +525,7 @@ private fun ThreadListPane(
     onRemoveSearchHistory: (String) -> Unit = {},
     onClearSearchHistory: () -> Unit = {},
     onFilterChange: (InboxFilter) -> Unit,
+    onSelectLabel: (String?) -> Unit = {},
     onSelectThread: (String) -> Unit,
     onToggleStar: (ThreadSummary) -> Unit,
     onToggleArchive: (ThreadSummary) -> Unit,
@@ -522,7 +533,7 @@ private fun ThreadListPane(
     onBulkArchive: (List<String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val visibleThreads = remember(state.threads, state.searchResults, state.searchQuery, state.filter) {
+    val visibleThreads = remember(state.threads, state.searchResults, state.searchQuery, state.filter, state.selectedLabel) {
         state.filteredThreads()
     }
 
@@ -634,6 +645,12 @@ private fun ThreadListPane(
                 label = { Text(formatFilterChipLabel(stringResource(R.string.filter_running), stats?.running)) }
             )
         }
+
+        LabelFilterRow(
+            labels = state.availableLabels,
+            selectedLabel = state.selectedLabel,
+            onSelectLabel = onSelectLabel
+        )
 
         // Add bulk action chips
         val unreadIds = remember(visibleThreads) { visibleThreads.filter { it.unread }.map { it.id } }
@@ -949,6 +966,8 @@ private fun ThreadDetailPane(
     onTogglePin: (ThreadSummary) -> Unit,
     onRenameThread: (threadId: String, title: String) -> Unit,
     onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
+    availableLabels: List<LabelStat> = emptyList(),
+    onUpdateThreadLabels: (threadId: String, labels: List<String>) -> Unit = { _, _ -> },
     onExportThread: (threadId: String, includeThinking: Boolean, includeTools: Boolean, onExported: (ThreadExportResponse) -> Unit) -> Unit,
     onSendReply: (String, Boolean) -> Unit,
     onCancelRun: () -> Unit,
@@ -1049,6 +1068,18 @@ private fun ThreadDetailPane(
 
     var showExportDialog by remember(detail.id) { mutableStateOf(false) }
     var showNoteDialog by remember(detail.id) { mutableStateOf(false) }
+    var showLabelsDialog by remember(detail.id) { mutableStateOf(false) }
+    if (showLabelsDialog) {
+        ThreadLabelsDialog(
+            currentLabels = detail.labels,
+            availableLabels = availableLabels,
+            onDismiss = { showLabelsDialog = false },
+            onSave = { updatedLabels ->
+                onUpdateThreadLabels(detail.id, updatedLabels)
+                showLabelsDialog = false
+            }
+        )
+    }
     if (showExportDialog) {
         ThreadExportDialog(
             threadId = detail.id,
@@ -1172,6 +1203,16 @@ private fun ThreadDetailPane(
                     )
                 }
                 IconButton(
+                    onClick = { showLabelsDialog = true },
+                    enabled = !detail.id.startsWith("pending-new-")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Label,
+                        contentDescription = stringResource(R.string.thread_labels),
+                        tint = if (detail.labels.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
                     onClick = { showNoteDialog = true },
                     enabled = !detail.id.startsWith("pending-new-")
                 ) {
@@ -1197,6 +1238,12 @@ private fun ThreadDetailPane(
                     )
                 }
             }
+        }
+        if (detail.labels.isNotEmpty()) {
+            ThreadLabelsBar(
+                labels = detail.labels,
+                onClick = { showLabelsDialog = true }
+            )
         }
         val threadNote = detail.note
         if (!threadNote.isNullOrBlank()) {

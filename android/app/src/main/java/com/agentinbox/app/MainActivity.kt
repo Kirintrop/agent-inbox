@@ -178,6 +178,8 @@ class MainActivity : ComponentActivity() {
                             onTogglePin = { viewModel.togglePin(it) },
                             onRenameThread = { threadId, title -> viewModel.renameThread(threadId, title) },
                             onUpdateThreadNote = { threadId, note -> viewModel.updateThreadNote(threadId, note) },
+                            onSelectLabel = { viewModel.selectLabel(it) },
+                            onUpdateThreadLabels = { threadId, labels -> viewModel.updateThreadLabels(threadId, labels) },
                             onBulkMarkRead = { viewModel.bulkMarkRead(it) },
                             onBulkArchive = { viewModel.bulkArchive(it) },
                             onExportThread = { threadId, includeThinking, includeTools, onExported ->

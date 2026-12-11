@@ -241,4 +241,13 @@
     <string name="devices_revoke_confirm_other">Revoke access for "%1$s"? It will need to pair again.</string>
     <string name="devices_revoke_confirm_current">Revoke this device ("%1$s")? You will be signed out immediately.</string>
     <string name="devices_revoked_message">Revoked access for %1$s</string>
+    <string name="thread_labels">Labels</string>
+    <string name="label_filter_clear">All labels</string>
+    <string name="thread_labels_dialog_title">Edit Labels</string>
+    <string name="thread_labels_empty">No labels assigned yet.</string>
+    <string name="thread_labels_input_hint">New label name</string>
+    <string name="thread_labels_suggestions">Existing labels</string>
+    <string name="add_label">Add label</string>
+    <string name="remove_label">Remove label</string>
+    <string name="thread_labels_save">Save</string>
 </resources>

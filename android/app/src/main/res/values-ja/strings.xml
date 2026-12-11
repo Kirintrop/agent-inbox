@@ -236,4 +236,13 @@
     <string name="devices_revoke_confirm_other">「%1$s」の接続トークンを失効します。再接続にはペアリングが必要です。</string>
     <string name="devices_revoke_confirm_current">この端末（「%1$s」）の接続を失効すると直ちにログアウトされます。</string>
     <string name="devices_revoked_message">%1$s の接続を失効しました</string>
+    <string name="thread_labels">ラベル</string>
+    <string name="label_filter_clear">すべて</string>
+    <string name="thread_labels_dialog_title">ラベルを編集</string>
+    <string name="thread_labels_empty">ラベルはまだ設定されていません。</string>
+    <string name="thread_labels_input_hint">新しいラベル名</string>
+    <string name="thread_labels_suggestions">既存のラベル</string>
+    <string name="add_label">ラベルを追加</string>
+    <string name="remove_label">ラベルを削除</string>
+    <string name="thread_labels_save">保存</string>
 </resources>
