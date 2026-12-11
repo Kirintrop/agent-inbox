@@ -584,6 +584,9 @@ class ReplyDispatcher:
                 elif model_clean.startswith("openrouter/"):
                     actual_model = model_clean.split("/", 1)[1]
                     cmd.extend(["--provider", "openrouter", "-m", actual_model])
+                elif model_clean.startswith("opencode-go/"):
+                    actual_model = model_clean.split("/", 1)[1]
+                    cmd.extend(["--provider", "opencode-go", "-m", actual_model])
                 elif model_clean.startswith("vllm/") or model_clean.startswith("vllm-solo/"):
                     actual_model = _resolve_vllm_served_model(model_clean)
                     cmd.extend(["--provider", "custom", "-m", actual_model])
@@ -659,6 +662,10 @@ def _parse_model_registry() -> Dict[str, List[str]]:
     openrouter = re.findall(r'OPENROUTER_MODELS=\((.*?)\)', text, re.DOTALL)
     if openrouter:
         result["openrouter"] = [x.strip("\"' \t\r\n") for x in openrouter[0].split() if x.strip("\"' \t\r\n")]
+
+    opencode_go = re.findall(r'OPENCODE_GO_MODELS=\((.*?)\)', text, re.DOTALL)
+    if opencode_go:
+        result["opencode_go"] = [x.strip("\"' \t\r\n") for x in opencode_go[0].split() if x.strip("\"' \t\r\n")]
 
     result["vllm_cluster"] = re.findall(r'VLLM_CLUSTER_MODELS\[\"(.*?)\"\]', text)
     result["vllm_solo"] = re.findall(r'VLLM_SOLO_MODELS\[\"(.*?)\"\]', text)
@@ -826,6 +833,12 @@ class ModelCatalog:
                 seen.add(mid)
                 sub_name = mid.replace("openrouter/", "")
                 models.append(build_hermes_model_option(mid, f"{sub_name} (OpenRouter)", settings))
+
+        for mid in registry.get("opencode_go", []):
+            if mid and mid not in seen:
+                seen.add(mid)
+                sub_name = mid.replace("opencode-go/", "")
+                models.append(build_hermes_model_option(mid, f"{sub_name} (OpenCode Go)", settings))
 
         for mid in registry.get("vllm_cluster", []):
             if mid and mid not in seen:

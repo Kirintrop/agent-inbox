@@ -12,7 +12,7 @@ STANDARD_CONTEXT_PRESETS = [65536, 131072, 262144, 524288, 1048576]
 
 def normalize_reasoning_key(model_id: str) -> str:
     clean = model_id
-    for prefix in ("gemini/", "google/", "vllm/", "vllm-solo/", "openrouter/"):
+    for prefix in ("gemini/", "google/", "vllm/", "vllm-solo/", "openrouter/", "opencode-go/"):
         if clean.startswith(prefix):
             clean = clean[len(prefix):]
             break
