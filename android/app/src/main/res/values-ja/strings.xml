@@ -226,4 +226,14 @@
     <string name="stale_archive_action">まとめてアーカイブ</string>
     <string name="stale_archive_confirm_title">放置スレッドをアーカイブしますか？</string>
     <string name="stale_archive_confirm_body">%2$d日以上更新のない %1$d件のスレッドをまとめてアーカイブします。</string>
+    <string name="settings_section_devices">接続済み端末</string>
+    <string name="devices_active_count">有効な接続端末: %1$d台</string>
+    <string name="devices_empty">接続済み端末はありません。</string>
+    <string name="devices_current_badge">この端末</string>
+    <string name="devices_last_seen">最終利用: %1$s</string>
+    <string name="devices_revoke_action">失効</string>
+    <string name="devices_revoke_confirm_title">端末のアクセスを失効しますか？</string>
+    <string name="devices_revoke_confirm_other">「%1$s」の接続トークンを失効します。再接続にはペアリングが必要です。</string>
+    <string name="devices_revoke_confirm_current">この端末（「%1$s」）の接続を失効すると直ちにログアウトされます。</string>
+    <string name="devices_revoked_message">%1$s の接続を失効しました</string>
 </resources>

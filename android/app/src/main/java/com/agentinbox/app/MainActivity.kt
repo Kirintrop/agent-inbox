@@ -140,7 +140,10 @@ class MainActivity : ComponentActivity() {
                             onCleanupUploads = { viewModel.cleanupOldUploads(it) },
                             onClearUploadActionMessage = { viewModel.clearUploadActionMessage() },
                             onRefreshStaleThreads = { viewModel.loadStaleThreads() },
-                            onArchiveStaleThreads = { viewModel.archiveStaleThreads() }
+                            onArchiveStaleThreads = { viewModel.archiveStaleThreads() },
+                            onRefreshDevices = { viewModel.loadDevices() },
+                            onRevokeDevice = { viewModel.revokeDevice(it) },
+                            onClearDeviceActionMessage = { viewModel.clearDeviceActionMessage() }
                         )
                     }
                     else -> {

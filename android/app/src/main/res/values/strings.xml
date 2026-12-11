@@ -231,4 +231,14 @@
     <string name="stale_archive_action">Archive all</string>
     <string name="stale_archive_confirm_title">Archive stale threads?</string>
     <string name="stale_archive_confirm_body">Archive %1$d thread(s) inactive for %2$d+ days?</string>
+    <string name="settings_section_devices">Paired Devices</string>
+    <string name="devices_active_count">Active paired devices: %1$d</string>
+    <string name="devices_empty">No paired devices found.</string>
+    <string name="devices_current_badge">This device</string>
+    <string name="devices_last_seen">Last seen: %1$s</string>
+    <string name="devices_revoke_action">Revoke</string>
+    <string name="devices_revoke_confirm_title">Revoke device access?</string>
+    <string name="devices_revoke_confirm_other">Revoke access for "%1$s"? It will need to pair again.</string>
+    <string name="devices_revoke_confirm_current">Revoke this device ("%1$s")? You will be signed out immediately.</string>
+    <string name="devices_revoked_message">Revoked access for %1$s</string>
 </resources>

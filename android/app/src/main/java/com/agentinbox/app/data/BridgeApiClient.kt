@@ -537,4 +537,35 @@ object BridgeApiClient {
         val body = executeRequest(request)
         json.decodeFromString(UploadCleanupResponse.serializer(), body)
     }
+
+    suspend fun listDevices(
+        baseUrl: String,
+        accessToken: String,
+        includeRevoked: Boolean = false
+    ): DeviceListResponse = withContext(Dispatchers.IO) {
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/devices?include_revoked=$includeRevoked"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(DeviceListResponse.serializer(), body)
+    }
+
+    suspend fun revokeDevice(
+        baseUrl: String,
+        accessToken: String,
+        deviceId: String
+    ): DeviceRevokeResponse = withContext(Dispatchers.IO) {
+        val encoded = URLEncoder.encode(deviceId, "UTF-8").replace("+", "%20")
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/devices/$encoded"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .delete()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(DeviceRevokeResponse.serializer(), body)
+    }
 }

@@ -27,6 +27,7 @@ import com.agentinbox.app.data.ThreadStatePatch
 import com.agentinbox.app.data.ThreadStatsResponse
 import com.agentinbox.app.data.ThreadSummary
 import com.agentinbox.app.data.UnauthorizedException
+import com.agentinbox.app.data.DeviceInfo
 import com.agentinbox.app.widget.InboxWidget
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -103,7 +104,11 @@ data class InboxUiState(
     val staleThreadIds: List<String> = emptyList(),
     val isCheckingStaleThreads: Boolean = false,
     val isArchivingStaleThreads: Boolean = false,
-    val pendingShare: IncomingShare? = null
+    val pendingShare: IncomingShare? = null,
+    val pairedDevices: List<DeviceInfo> = emptyList(),
+    val isLoadingDevices: Boolean = false,
+    val revokingDeviceId: String? = null,
+    val deviceActionMessage: String? = null
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
         return threadId?.let { draftAttachments[it] }.orEmpty()
@@ -1127,6 +1132,70 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(errorMessage = null) }
     }
 
+    fun loadDevices() {
+        val auth = _uiState.value.auth ?: return
+        if (_uiState.value.isLoadingDevices) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingDevices = true) }
+            runCatching {
+                BridgeApiClient.listDevices(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    includeRevoked = false
+                )
+            }.onSuccess { res ->
+                _uiState.update {
+                    it.copy(
+                        pairedDevices = res.items,
+                        isLoadingDevices = false
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoadingDevices = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun revokeDevice(deviceId: String) {
+        val auth = _uiState.value.auth ?: return
+        if (_uiState.value.revokingDeviceId != null) return
+        val targetIsCurrent = _uiState.value.pairedDevices.any { it.deviceId == deviceId && it.isCurrent }
+        viewModelScope.launch {
+            _uiState.update { it.copy(revokingDeviceId = deviceId) }
+            runCatching {
+                BridgeApiClient.revokeDevice(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    deviceId = deviceId
+                )
+            }.onSuccess { res ->
+                _uiState.update {
+                    it.copy(
+                        revokingDeviceId = null,
+                        pairedDevices = it.pairedDevices.filterNot { d -> d.deviceId == deviceId },
+                        deviceActionMessage = getApplication<Application>().getString(
+                            R.string.devices_revoked_message,
+                            res.deviceName
+                        )
+                    )
+                }
+                if (targetIsCurrent) {
+                    disconnect()
+                } else {
+                    loadDevices()
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(revokingDeviceId = null) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun clearDeviceActionMessage() {
+        _uiState.update { it.copy(deviceActionMessage = null) }
+    }
+
     fun updateThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             store.saveThemeMode(mode)
@@ -1623,7 +1692,9 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     searchRebuildResultMessage = null,
                     uploadList = null,
                     uploadActionMessage = null,
-                    pendingShare = null
+                    pendingShare = null,
+                    pairedDevices = emptyList(),
+                    deviceActionMessage = null
                 )
             }
         }

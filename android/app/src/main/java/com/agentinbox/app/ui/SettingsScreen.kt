@@ -89,7 +89,10 @@ fun SettingsScreen(
     onCleanupUploads: (Int) -> Unit,
     onClearUploadActionMessage: () -> Unit,
     onRefreshStaleThreads: () -> Unit = {},
-    onArchiveStaleThreads: () -> Unit = {}
+    onArchiveStaleThreads: () -> Unit = {},
+    onRefreshDevices: () -> Unit = {},
+    onRevokeDevice: (String) -> Unit = {},
+    onClearDeviceActionMessage: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -118,6 +121,7 @@ fun SettingsScreen(
         onHealthCheck()
         onRefreshUploads()
         onRefreshStaleThreads()
+        onRefreshDevices()
     }
 
     LaunchedEffect(state.searchRebuildResultMessage) {
@@ -125,6 +129,14 @@ fun SettingsScreen(
         if (!msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             onClearSearchRebuildMessage()
+        }
+    }
+
+    LaunchedEffect(state.deviceActionMessage) {
+        val msg = state.deviceActionMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            onClearDeviceActionMessage()
         }
     }
 
@@ -466,6 +478,16 @@ fun SettingsScreen(
                 isArchiving = state.isArchivingStaleThreads,
                 onRefresh = onRefreshStaleThreads,
                 onArchiveAll = onArchiveStaleThreads
+            )
+
+            // Section 3.8: Paired Devices
+            SettingsSectionTitle(stringResource(R.string.settings_section_devices))
+            PairedDevicesCard(
+                devices = state.pairedDevices,
+                isLoading = state.isLoadingDevices,
+                revokingDeviceId = state.revokingDeviceId,
+                onRefresh = onRefreshDevices,
+                onRevokeDevice = onRevokeDevice
             )
 
             // Section 4: App Info
