@@ -312,6 +312,7 @@ class InboxWidget : GlanceAppWidget() {
     private fun agentBadgeColor(agent: String): Color = when (agent) {
         "agy" -> Color(0xFF2563EB)
         "hermes" -> Color(0xFF7C3AED)
+        "opencode" -> Color(0xFF00897B)
         "codex" -> Color(0xFF059669)
         "claude_code" -> Color(0xFFD97706)
         else -> Color(0xFF475569)
@@ -320,6 +321,7 @@ class InboxWidget : GlanceAppWidget() {
     private fun agentInitial(agent: String): String = when (agent) {
         "agy" -> "A"
         "hermes" -> "H"
+        "opencode" -> "O"
         "codex" -> "X"
         "claude_code" -> "C"
         else -> agent.firstOrNull()?.uppercase() ?: "?"

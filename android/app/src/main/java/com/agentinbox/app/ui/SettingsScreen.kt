@@ -376,6 +376,11 @@ fun SettingsScreen(
                                 onClick = { onDefaultAgentChange("hermes") },
                                 label = { Text("hermes") }
                             )
+                            FilterChip(
+                                selected = state.settings.defaultAgent == "opencode",
+                                onClick = { onDefaultAgentChange("opencode") },
+                                label = { Text("opencode") }
+                            )
                         }
                     }
 

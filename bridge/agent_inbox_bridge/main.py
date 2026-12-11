@@ -16,7 +16,15 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
-from .adapters import AgyAdapter, HermesAdapter, ModelCatalog, ReplyDispatcher, WorkspaceCatalog, parse_epoch
+from .adapters import (
+    AgyAdapter,
+    HermesAdapter,
+    ModelCatalog,
+    OpenCodeAdapter,
+    ReplyDispatcher,
+    WorkspaceCatalog,
+    parse_epoch,
+)
 from .models import (
     AgentModelsResponse,
     BulkThreadStateRequest,
@@ -211,6 +219,42 @@ def apply_state_override(thread: ThreadSummary, state: Optional[dict]) -> Thread
     return thread.model_copy(update=updates) if updates else thread
 
 
+def _load_raw_threads(enabled: set) -> list[ThreadSummary]:
+    """有効エージェントのアダプタから生スレッド一覧を集約する。"""
+    raw_threads: list[ThreadSummary] = []
+    if "hermes" in enabled:
+        raw_threads.extend(HermesAdapter.get_threads())
+    if "agy" in enabled:
+        raw_threads.extend(AgyAdapter.get_threads())
+    if "opencode" in enabled:
+        raw_threads.extend(OpenCodeAdapter.get_threads())
+    return raw_threads
+
+
+def _load_thread_messages(summary: ThreadSummary) -> list:
+    """スレッドの agent に応じてメッセージ取得先を切り替える。"""
+    if summary.agent == "hermes":
+        return HermesAdapter.get_messages(summary.external_id)
+    if summary.agent == "opencode":
+        return OpenCodeAdapter.get_messages(summary.external_id)
+    return AgyAdapter.get_messages(summary.external_id)
+
+
+def _remember_default_agent(agent: str) -> None:
+    """最後に使ったハーネスを新規セッションのデフォルトとして永続化する。"""
+    if agent not in ("agy", "hermes", "opencode"):
+        return
+    try:
+        store = get_state_store()
+        prefs = store.get_preferences() or {}
+        if prefs.get("default_agent") != agent:
+            prefs["default_agent"] = agent
+            store.save_preferences(prefs)
+    except Exception:
+        # 既定値の保存失敗でセッション作成自体を失敗させない
+        pass
+
+
 def _find_thread(thread_id: str) -> Optional[ThreadSummary]:
     if thread_id.startswith("hermes:"):
         for t in HermesAdapter.get_threads():
@@ -218,6 +262,10 @@ def _find_thread(thread_id: str) -> Optional[ThreadSummary]:
                 return t
     elif thread_id.startswith("agy:"):
         for t in AgyAdapter.get_threads():
+            if t.id == thread_id:
+                return t
+    elif thread_id.startswith("opencode:"):
+        for t in OpenCodeAdapter.get_threads():
             if t.id == thread_id:
                 return t
     return None
@@ -261,6 +309,7 @@ def health():
     detected = detect_agents()
     agy_count = len(AgyAdapter.get_threads()) if detected["agy"]["enabled"] else 0
     hermes_count = len(HermesAdapter.get_threads()) if detected["hermes"]["enabled"] else 0
+    opencode_count = len(OpenCodeAdapter.get_threads()) if detected["opencode"]["enabled"] else 0
     enabled_agents = [name for name, info in detected.items() if info["enabled"]]
     search_stats = get_agy_search_index().get_stats()
     store = get_state_store()
@@ -280,10 +329,10 @@ def health():
         "version": app.version,
         "started_at": BRIDGE_STARTED_AT_ISO,
         "uptime_seconds": max(0, int(time.time() - BRIDGE_STARTED_AT)),
-        "agents": {"agy": agy_count, "hermes": hermes_count},
+        "agents": {"agy": agy_count, "hermes": hermes_count, "opencode": opencode_count},
         "detected_agents": detected,
         "enabled_agents": enabled_agents,
-        "total_threads": agy_count + hermes_count,
+        "total_threads": agy_count + hermes_count + opencode_count,
         "search_index": search_stats,
         "state_db_size_bytes": store_metrics["state_db_size_bytes"],
         "active_devices": store_metrics["active_devices"],
@@ -613,11 +662,7 @@ def list_threads(
     store = get_state_store()
     overrides = store.get_all_thread_states()
     enabled = set(get_enabled_agents())
-    raw_threads = []
-    if "hermes" in enabled:
-        raw_threads.extend(HermesAdapter.get_threads())
-    if "agy" in enabled:
-        raw_threads.extend(AgyAdapter.get_threads())
+    raw_threads = _load_raw_threads(enabled)
     threads = [
         apply_state_override(t, overrides.get(t.id))
         for t in raw_threads
@@ -669,11 +714,7 @@ def list_stale_threads(
     store = get_state_store()
     overrides = store.get_all_thread_states()
     enabled = set(get_enabled_agents())
-    raw_threads = []
-    if "hermes" in enabled:
-        raw_threads.extend(HermesAdapter.get_threads())
-    if "agy" in enabled:
-        raw_threads.extend(AgyAdapter.get_threads())
+    raw_threads = _load_raw_threads(enabled)
 
     cutoff = time.time() - (days * 86400)
     stale: list[ThreadSummary] = []
@@ -706,10 +747,7 @@ def get_thread(thread_id: str, _auth=Depends(authenticate_user)):
     state = get_state_store().get_thread_state(thread_id)
     summary = apply_state_override(summary, state)
 
-    if thread_id.startswith("hermes:"):
-        messages = HermesAdapter.get_messages(summary.external_id)
-    else:
-        messages = AgyAdapter.get_messages(summary.external_id)
+    messages = _load_thread_messages(summary)
 
     return ThreadDetail(**summary.model_dump(), messages=messages)
 
@@ -730,10 +768,7 @@ def get_thread_messages(
     if not summary:
         raise HTTPException(status_code=404, detail="Thread not found")
 
-    if thread_id.startswith("hermes:"):
-        messages = HermesAdapter.get_messages(summary.external_id)
-    else:
-        messages = AgyAdapter.get_messages(summary.external_id)
+    messages = _load_thread_messages(summary)
 
     if not include_thinking:
         messages = [m for m in messages if m.role != "thinking"]
@@ -951,7 +986,7 @@ def list_models(
     refresh: bool = Query(default=False),
     _auth=Depends(authenticate_user),
 ):
-    if agent not in ("agy", "hermes"):
+    if agent not in ("agy", "hermes", "opencode"):
         raise HTTPException(status_code=400, detail=f"Unsupported agent: {agent}")
     models = ModelCatalog.get_models(agent, force_refresh=refresh)
     return AgentModelsResponse(agent=agent, models=models)
@@ -1002,6 +1037,7 @@ def create_thread(
         raise HTTPException(status_code=400, detail=str(e))
     except FileNotFoundError as e:
         raise HTTPException(status_code=503, detail=str(e))
+    _remember_default_agent(req.agent)
     return ThreadCreateResponse(
         agent=req.agent,
         status="accepted",
@@ -1137,11 +1173,7 @@ def list_labels(include_archived: bool = False, _auth=Depends(authenticate_user)
     store = get_state_store()
     overrides = store.get_all_thread_states()
     enabled = set(get_enabled_agents())
-    raw_threads = []
-    if "hermes" in enabled:
-        raw_threads.extend(HermesAdapter.get_threads())
-    if "agy" in enabled:
-        raw_threads.extend(AgyAdapter.get_threads())
+    raw_threads = _load_raw_threads(enabled)
     counts: dict[str, int] = {}
     for raw in raw_threads:
         t = apply_state_override(raw, overrides.get(raw.id))
@@ -1193,11 +1225,7 @@ def get_thread_stats(_auth=Depends(authenticate_user)):
     store = get_state_store()
     overrides = store.get_all_thread_states()
     enabled = set(get_enabled_agents())
-    raw_threads = []
-    if "hermes" in enabled:
-        raw_threads.extend(HermesAdapter.get_threads())
-    if "agy" in enabled:
-        raw_threads.extend(AgyAdapter.get_threads())
+    raw_threads = _load_raw_threads(enabled)
 
     total = 0
     active = 0

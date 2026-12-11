@@ -1,10 +1,10 @@
-"""Auto-detection of installed AI coding agents (agy, hermes)."""
+"""Auto-detection of installed AI coding agents (agy, hermes, opencode)."""
 
 import os
 import shutil
 from typing import Dict, List, Optional, Set
 
-SUPPORTED_AGENTS = ("agy", "hermes")
+SUPPORTED_AGENTS = ("agy", "hermes", "opencode")
 
 
 def _resolve_cli(env_var: str, default_cmd: str) -> Optional[str]:
@@ -37,6 +37,11 @@ def detect_agent(agent: str) -> Dict[str, object]:
     elif agent == "hermes":
         cli_path = _resolve_cli("HERMES_BIN", "hermes")
         db_path = os.path.expanduser(os.environ.get("HERMES_STATE_DB", "~/.hermes/state.db"))
+    elif agent == "opencode":
+        cli_path = _resolve_cli("OPENCODE_BIN", "opencode")
+        db_path = os.path.expanduser(
+            os.environ.get("OPENCODE_DB", "~/.local/share/opencode/opencode.db")
+        )
     else:
         raise ValueError(f"Unsupported agent: {agent}")
 

@@ -18,6 +18,7 @@ import com.agentinbox.app.data.AuthConfig
 import com.agentinbox.app.data.BridgeApiClient
 import com.agentinbox.app.data.BridgeHealthResponse
 import com.agentinbox.app.data.ModelOption
+import com.agentinbox.app.data.normalizeAgentName
 import com.agentinbox.app.data.QrPairPayload
 import com.agentinbox.app.data.SearchIndexStats
 import com.agentinbox.app.data.ThreadDetail
@@ -239,6 +240,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     syncPreferencesFromServer()
                     loadModels("agy")
                     loadModels("hermes")
+                    loadModels("opencode")
                     browseWorkspaces(null)
                     checkForUpdate(silent = true)
                 }
@@ -446,6 +448,8 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         loadModels(defaultAgent)
+        // 新規セッション画面のハーネス候補は bridge の有効エージェント一覧から作る
+        loadBridgeHealth()
     }
 
     fun createNewSession(
@@ -522,6 +526,10 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }.onSuccess {
                 workspace?.trim()?.takeIf { it.isNotEmpty() }?.let { recordWorkspaceUsed(it) }
+                // 次回の新規セッションはこのハーネスを既定にする
+                if (agent != _uiState.value.settings.defaultAgent) {
+                    updateDefaultAgent(agent)
+                }
                 _uiState.update { state ->
                     state.copy(
                         isCreatingSession = false,
@@ -1569,7 +1577,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateDefaultAgent(agent: String) {
-        val normalized = if (agent == "hermes") "hermes" else "agy"
+        val normalized = normalizeAgentName(agent)
         viewModelScope.launch {
             store.saveDefaultAgent(normalized)
             pushPreferencesToServer(_uiState.value.settings.copy(defaultAgent = normalized))

@@ -118,6 +118,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("AGY_BRAIN_DIR", str(brain_dir))
     monkeypatch.setenv("AGENT_INBOX_STATE_DB", str(state_db))
     monkeypatch.setenv("AGENT_INBOX_SEARCH_DB", str(tmp_path / "search_index.db"))
+    # opencode は実機DB/バイナリに依存しないよう明示的に無効化する
+    monkeypatch.setenv("OPENCODE_BIN", "")
+    monkeypatch.setenv("OPENCODE_DB", str(tmp_path / "missing_opencode.db"))
 
     return TestClient(app)
 

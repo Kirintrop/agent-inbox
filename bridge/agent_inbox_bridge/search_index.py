@@ -449,6 +449,39 @@ def get_agy_search_index() -> AgySearchIndex:
         _agy_search_index = AgySearchIndex(resolved)
     return _agy_search_index
 
+def search_opencode_term(term: str, db_path: Optional[str] = None) -> Dict[str, str]:
+    """OpenCode の part テーブルを LIKE 走査して term を含む発話を拾う。"""
+    if db_path is None:
+        db_path = os.path.expanduser(
+            os.environ.get("OPENCODE_DB", "~/.local/share/opencode/opencode.db")
+        )
+    if not term or not os.path.exists(db_path):
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+        try:
+            rows = conn.execute(
+                "SELECT session_id, data FROM part WHERE data LIKE ? "
+                "ORDER BY time_created DESC LIMIT 2000",
+                (f"%{term}%",),
+            ).fetchall()
+        finally:
+            conn.close()
+    except Exception:
+        return {}
+    results: Dict[str, str] = {}
+    for sid, raw in rows:
+        try:
+            data = json.loads(raw or "{}")
+        except Exception:
+            continue
+        text = data.get("text") if isinstance(data, dict) else None
+        if isinstance(text, str) and term in normalize_text(text):
+            key = f"opencode:{sid}"
+            if key not in results or len(text) > len(results[key]):
+                results[key] = text
+    return results
+
 # Thread search function
 def search_threads(threads: List[ThreadSummary], q: str, enabled_agents: Set[str], agy_index: Optional[AgySearchIndex] = None) -> List[ThreadSummary]:
     """Search threads across metadata and body content."""
@@ -481,6 +514,9 @@ def search_threads(threads: List[ThreadSummary], q: str, enabled_agents: Set[str
         body_hits = {}
         if "hermes" in enabled_agents:
             body_hits.update(search_hermes_term(term))
+
+        if "opencode" in enabled_agents:
+            body_hits.update(search_opencode_term(term))
         
         if active_agy_index is not None:
             body_hits.update(active_agy_index.search_term(term, auto_sync=False))

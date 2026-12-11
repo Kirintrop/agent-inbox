@@ -6,6 +6,7 @@ import com.agentinbox.app.data.agentDisplayName
 import com.agentinbox.app.data.computeAgentStats
 import com.agentinbox.app.data.formatAgentChipText
 import com.agentinbox.app.data.normalizeAgentKey
+import com.agentinbox.app.data.normalizeAgentName
 import com.agentinbox.app.ui.InboxFilter
 import com.agentinbox.app.ui.InboxUiState
 import org.junit.Assert.assertEquals
@@ -38,8 +39,18 @@ class AgentFilterTest {
         assertEquals("Antigravity", agentDisplayName("agy"))
         assertEquals("Antigravity", agentDisplayName("Antigravity"))
         assertEquals("Hermes", agentDisplayName("hermes"))
+        assertEquals("OpenCode", agentDisplayName("opencode"))
         assertEquals("Claude", agentDisplayName("claude"))
         assertEquals("", agentDisplayName("   "))
+    }
+
+    @Test
+    fun normalizeAgentNameKeepsSelectableHarnessesOnly() {
+        assertEquals("agy", normalizeAgentName("agy"))
+        assertEquals("hermes", normalizeAgentName(" Hermes "))
+        assertEquals("opencode", normalizeAgentName("opencode"))
+        assertEquals("agy", normalizeAgentName("codex"))
+        assertEquals("agy", normalizeAgentName(null))
     }
 
     @Test

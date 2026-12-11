@@ -10,12 +10,24 @@ fun normalizeAgentKey(raw: String): String {
     return raw.trim().lowercase()
 }
 
+/**
+ * 新規セッションで選べるハーネス名に正規化する（未知の値は agy にフォールバック）。
+ */
+fun normalizeAgentName(raw: String?): String {
+    val normalized = normalizeAgentKey(raw ?: "")
+    return when (normalized) {
+        "agy", "hermes", "opencode" -> normalized
+        else -> "agy"
+    }
+}
+
 fun agentDisplayName(agent: String): String {
     val normalized = normalizeAgentKey(agent)
     return when (normalized) {
         "" -> ""
         "agy", "antigravity" -> "Antigravity"
         "hermes" -> "Hermes"
+        "opencode" -> "OpenCode"
         else -> normalized.replaceFirstChar { it.uppercase() }
     }
 }

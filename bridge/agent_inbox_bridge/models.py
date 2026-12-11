@@ -5,7 +5,7 @@ import json
 
 class ThreadSummary(BaseModel):
     id: str
-    agent: Literal["agy", "hermes", "codex", "claude_code"]
+    agent: Literal["agy", "hermes", "opencode", "codex", "claude_code"]
     external_id: str
     title: str
     snippet: str
@@ -110,7 +110,7 @@ class ThreadReplyResponse(BaseModel):
     queued_at: str
 
 class ThreadCreateRequest(BaseModel):
-    agent: Literal["agy", "hermes"] = "agy"
+    agent: Literal["agy", "hermes", "opencode"] = "agy"
     prompt: str
     workspace: Optional[str] = None
     model: Optional[str] = None
@@ -118,7 +118,7 @@ class ThreadCreateRequest(BaseModel):
     reasoning_effort: Optional[str] = None
 
 class ThreadCreateResponse(BaseModel):
-    agent: Literal["agy", "hermes"]
+    agent: Literal["agy", "hermes", "opencode"]
     status: Literal["accepted"] = "accepted"
     pid: int
     queued_at: str
@@ -133,7 +133,7 @@ class ModelOption(BaseModel):
     reasoning_options: list[str] = []
 
 class AgentModelsResponse(BaseModel):
-    agent: Literal["agy", "hermes"]
+    agent: Literal["agy", "hermes", "opencode"]
     models: list[ModelOption]
 
 
@@ -211,7 +211,7 @@ class ReplyShortcutPref(BaseModel):
 
 
 class UserPreferences(BaseModel):
-    default_agent: Literal["agy", "hermes"] = "agy"
+    default_agent: Literal["agy", "hermes", "opencode"] = "agy"
     default_workspace: str = ""
     saved_workspaces: list[SavedWorkspacePref] = []
     shortcuts: Optional[list[ReplyShortcutPref]] = None

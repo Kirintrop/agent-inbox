@@ -133,6 +133,8 @@ def edge_client(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENT_INBOX_STATE_DB", str(state_db))
     monkeypatch.setenv("AGENT_INBOX_SEARCH_DB", str(tmp_path / "search_index.db"))
     monkeypatch.setenv("AGENT_INBOX_UPLOAD_DIR", str(uploads_dir))
+    monkeypatch.setenv("OPENCODE_BIN", "")
+    monkeypatch.setenv("OPENCODE_DB", str(tmp_path / "missing_opencode.db"))
 
     return TestClient(app)
 

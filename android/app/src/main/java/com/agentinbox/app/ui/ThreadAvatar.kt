@@ -45,6 +45,7 @@ object AvatarResolver {
         return when (agent.lowercase()) {
             "agy" -> AvatarSpec(label = "A", backgroundColor = Color(0xFF1E88E5))
             "hermes" -> AvatarSpec(label = "H", backgroundColor = Color(0xFF8E24AA))
+            "opencode" -> AvatarSpec(label = "O", backgroundColor = Color(0xFF00897B))
             "codex" -> AvatarSpec(label = "X", backgroundColor = Color(0xFF2E7D32))
             "claude_code" -> AvatarSpec(label = "C", backgroundColor = Color(0xFFD84315))
             else -> AvatarSpec(

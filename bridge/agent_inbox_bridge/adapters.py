@@ -371,6 +371,185 @@ class AgyAdapter:
         return messages
 
 
+class OpenCodeAdapter:
+    """OpenCode CLI (opencode run) のセッション/メッセージを読むアダプタ。"""
+
+    DEFAULT_DB = "~/.local/share/opencode/opencode.db"
+    MAX_SESSIONS = 200
+
+    @staticmethod
+    def _db_path() -> str:
+        return os.path.expanduser(os.environ.get("OPENCODE_DB", OpenCodeAdapter.DEFAULT_DB))
+
+    @staticmethod
+    def _parse_json(raw) -> dict:
+        try:
+            parsed = json.loads(raw or "{}")
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _extract_text(data: dict) -> str:
+        text = data.get("text")
+        if isinstance(text, str):
+            return text
+        return ""
+
+    @staticmethod
+    def get_threads() -> List[ThreadSummary]:
+        db_path = OpenCodeAdapter._db_path()
+        if not os.path.exists(db_path):
+            return []
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            rows = conn.execute(
+                """
+                SELECT id, title, directory, time_created, time_updated
+                FROM session
+                WHERE parent_id IS NULL AND time_archived IS NULL
+                ORDER BY time_updated DESC
+                LIMIT ?
+                """,
+                (OpenCodeAdapter.MAX_SESSIONS,),
+            ).fetchall()
+            if not rows:
+                return []
+            ids = [str(r["id"]) for r in rows]
+            placeholders = ",".join("?" for _ in ids)
+
+            roles: Dict[str, str] = {}
+            msg_counts: Dict[str, int] = {}
+            first_user: Dict[str, str] = {}
+            for m in conn.execute(
+                f"SELECT id, session_id, data FROM message WHERE session_id IN ({placeholders})",
+                ids,
+            ):
+                sid = str(m["session_id"])
+                msg_counts[sid] = msg_counts.get(sid, 0) + 1
+                roles[str(m["id"])] = str(OpenCodeAdapter._parse_json(m["data"]).get("role") or "")
+
+            last_text: Dict[str, str] = {}
+            for p in conn.execute(
+                f"""
+                SELECT message_id, session_id, data FROM part
+                WHERE session_id IN ({placeholders})
+                ORDER BY time_created DESC
+                """,
+                ids,
+            ):
+                sid = str(p["session_id"])
+                data = OpenCodeAdapter._parse_json(p["data"])
+                if data.get("type") != "text":
+                    continue
+                text = OpenCodeAdapter._extract_text(data)
+                if not text.strip():
+                    continue
+                role = roles.get(str(p["message_id"]), "")
+                if role == "assistant" and sid not in last_text:
+                    last_text[sid] = text
+                if role == "user":
+                    # time_created DESC 走査なので上書きし続けると最終的に最古の user 発話が残る
+                    first_user[sid] = text
+        finally:
+            conn.close()
+
+        threads: List[ThreadSummary] = []
+        for row in rows:
+            sid = str(row["id"])
+            title = (
+                (row["title"] or "").strip()
+                or _clean_line(first_user.get(sid, ""), 60)
+                or f"OpenCode {sid[-8:]}"
+            )
+            count = msg_counts.get(sid, 0)
+            threads.append(
+                ThreadSummary(
+                    id=f"opencode:{sid}",
+                    agent="opencode",
+                    external_id=sid,
+                    title=title,
+                    snippet=_clean_line(last_text.get(sid, ""), 120),
+                    status="idle",
+                    workspace=row["directory"] or "",
+                    updated_at=to_iso_utc(float(row["time_updated"]) / 1000.0),
+                    unread=False,
+                    starred=False,
+                    archived=False,
+                    labels=[],
+                    message_count=count,
+                )
+            )
+        return threads
+
+    @staticmethod
+    def get_messages(session_id: str) -> List[ThreadMessage]:
+        db_path = OpenCodeAdapter._db_path()
+        if not os.path.exists(db_path):
+            return []
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            rows = conn.execute(
+                """
+                SELECT p.id, p.message_id, p.time_created, p.data, m.data AS message_data
+                FROM part p
+                JOIN message m ON m.id = p.message_id
+                WHERE p.session_id = ?
+                ORDER BY m.time_created ASC, p.time_created ASC
+                """,
+                (session_id,),
+            ).fetchall()
+        finally:
+            conn.close()
+
+        messages: List[ThreadMessage] = []
+        for row in rows:
+            part = OpenCodeAdapter._parse_json(row["data"])
+            role = str(OpenCodeAdapter._parse_json(row["message_data"]).get("role") or "system")
+            ptype = part.get("type")
+            ts = to_iso_utc(float(row["time_created"]) / 1000.0)
+            if ptype == "text":
+                content = OpenCodeAdapter._extract_text(part)
+                if not content.strip():
+                    continue
+                messages.append(
+                    ThreadMessage(
+                        id=str(row["id"]),
+                        role="assistant" if role == "assistant" else "user",
+                        content=content,
+                        tool_name=None,
+                        timestamp=ts,
+                    )
+                )
+            elif ptype == "reasoning":
+                content = OpenCodeAdapter._extract_text(part)
+                if content.strip():
+                    messages.append(
+                        ThreadMessage(
+                            id=str(row["id"]),
+                            role="thinking",
+                            content=content,
+                            tool_name="Thinking",
+                            timestamp=ts,
+                        )
+                    )
+            elif ptype == "tool":
+                tool_name = str(part.get("tool") or "tool")
+                status = str(part.get("state", {}).get("status") or "") if isinstance(part.get("state"), dict) else ""
+                messages.append(
+                    ThreadMessage(
+                        id=str(row["id"]),
+                        role="tool",
+                        content=f"{tool_name} {status}".strip(),
+                        tool_name=tool_name,
+                        timestamp=ts,
+                    )
+                )
+        return messages
+
+
 class ReplyDispatcher:
     _lock = threading.Lock()
     _active_procs: Dict[str, subprocess.Popen] = {}
@@ -460,6 +639,8 @@ class ReplyDispatcher:
         log_path = os.path.join(log_dir, f"{safe_id}.log")
 
         temp_query_file: Optional[str] = None
+        stdin_source = subprocess.DEVNULL
+        extra_fp = None
         if thread.agent == "hermes":
             bin_path = cls._resolve_bin("HERMES_BIN", "hermes", "~/.local/bin/hermes")
             if not bin_path:
@@ -477,6 +658,17 @@ class ReplyDispatcher:
                 "--oneshot",
                 "--yolo",
             ]
+        elif thread.agent == "opencode":
+            bin_path = cls._resolve_bin("OPENCODE_BIN", "opencode", "~/.local/bin/opencode")
+            if not bin_path:
+                raise FileNotFoundError("opencode binary not found")
+            fd, temp_query_file = tempfile.mkstemp(prefix="agent_inbox_reply_", suffix=".txt")
+            with os.fdopen(fd, "w", encoding="utf-8") as tf:
+                tf.write(text)
+            # argv 渡しだと CLI 側で引用符が付いたまま保存されるため stdin 経由で渡す
+            extra_fp = open(temp_query_file, "rb")
+            stdin_source = extra_fp
+            cmd = [bin_path, "run", "--session", thread.external_id, "--auto"]
         elif thread.agent == "agy":
             bin_path = cls._resolve_bin("AGY_BIN", "agy", "~/.local/bin/agy")
             if not bin_path:
@@ -499,13 +691,15 @@ class ReplyDispatcher:
             proc = subprocess.Popen(
                 cmd,
                 cwd=cwd,
-                stdin=subprocess.DEVNULL,
+                stdin=stdin_source,
                 stdout=log_fp,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
         except Exception:
             log_fp.close()
+            if extra_fp is not None:
+                extra_fp.close()
             if temp_query_file and os.path.exists(temp_query_file):
                 os.unlink(temp_query_file)
             raise
@@ -518,6 +712,11 @@ class ReplyDispatcher:
                 proc.wait()
             finally:
                 log_fp.close()
+                if extra_fp is not None:
+                    try:
+                        extra_fp.close()
+                    except Exception:
+                        pass
                 if temp_query_file and os.path.exists(temp_query_file):
                     try:
                         os.unlink(temp_query_file)
@@ -560,6 +759,8 @@ class ReplyDispatcher:
         log_path = os.path.join(log_dir, f"new_{agent}_{int(time.time())}.log")
 
         temp_query_file: Optional[str] = None
+        stdin_source = subprocess.DEVNULL
+        extra_fp = None
         if agent == "hermes":
             bin_path = cls._resolve_bin("HERMES_BIN", "hermes", "~/.local/bin/hermes")
             if not bin_path:
@@ -594,6 +795,18 @@ class ReplyDispatcher:
                     cmd.extend(["-m", model_clean])
             if reasoning_clean:
                 cmd.extend(["--reasoning", reasoning_clean])
+        elif agent == "opencode":
+            bin_path = cls._resolve_bin("OPENCODE_BIN", "opencode", "~/.local/bin/opencode")
+            if not bin_path:
+                raise FileNotFoundError("opencode binary not found")
+            fd, temp_query_file = tempfile.mkstemp(prefix="agent_inbox_new_", suffix=".txt")
+            with os.fdopen(fd, "w", encoding="utf-8") as tf:
+                tf.write(text)
+            extra_fp = open(temp_query_file, "rb")
+            stdin_source = extra_fp
+            cmd = [bin_path, "run", "--auto"]
+            if model_clean:
+                cmd.extend(["-m", model_clean])
         elif agent == "agy":
             bin_path = cls._resolve_bin("AGY_BIN", "agy", "~/.local/bin/agy")
             if not bin_path:
@@ -616,13 +829,15 @@ class ReplyDispatcher:
             proc = subprocess.Popen(
                 cmd,
                 cwd=cwd,
-                stdin=subprocess.DEVNULL,
+                stdin=stdin_source,
                 stdout=log_fp,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
         except Exception:
             log_fp.close()
+            if extra_fp is not None:
+                extra_fp.close()
             if temp_query_file and os.path.exists(temp_query_file):
                 os.unlink(temp_query_file)
             raise
@@ -632,6 +847,11 @@ class ReplyDispatcher:
                 proc.wait()
             finally:
                 log_fp.close()
+                if extra_fp is not None:
+                    try:
+                        extra_fp.close()
+                    except Exception:
+                        pass
                 if temp_query_file and os.path.exists(temp_query_file):
                     try:
                         os.unlink(temp_query_file)
@@ -735,6 +955,8 @@ class ModelCatalog:
             models = cls._load_agy_models()
         elif agent == "hermes":
             models = cls._load_hermes_models()
+        elif agent == "opencode":
+            models = cls._load_opencode_models()
         else:
             models = []
         if models:
@@ -875,6 +1097,34 @@ class ModelCatalog:
             seen.add(default_model)
             models.append(build_hermes_model_option(default_model, default_model.split("/")[-1], settings))
 
+        return models
+
+    @classmethod
+    def _load_opencode_models(cls) -> List[ModelOption]:
+        """`opencode models` の一覧（provider/model 形式）をそのまま選択肢にする。"""
+        bin_path = ReplyDispatcher._resolve_bin("OPENCODE_BIN", "opencode", "~/.local/bin/opencode")
+        if not bin_path:
+            return []
+        try:
+            res = subprocess.run(
+                [bin_path, "models"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except Exception:
+            return []
+        models: List[ModelOption] = []
+        seen = set()
+        for raw_line in (res.stdout or "").splitlines():
+            mid = raw_line.strip()
+            if not mid or "/" not in mid or " " in mid:
+                continue
+            if mid in seen:
+                continue
+            seen.add(mid)
+            provider, _, sub = mid.partition("/")
+            models.append(ModelOption(id=mid, label=f"{sub} ({provider})"))
         return models
 
 

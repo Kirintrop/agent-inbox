@@ -2372,6 +2372,7 @@ internal fun AgentBadge(agent: String) {
     val bg = when (agent) {
         "agy" -> Color(0xFF1E88E5)
         "hermes" -> Color(0xFF8E24AA)
+        "opencode" -> Color(0xFF00897B)
         "codex" -> Color(0xFF2E7D32)
         "claude_code" -> Color(0xFFD84315)
         else -> MaterialTheme.colorScheme.secondary

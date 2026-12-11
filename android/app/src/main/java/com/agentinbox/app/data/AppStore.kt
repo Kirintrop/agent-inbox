@@ -88,7 +88,7 @@ class AppStore(private val context: Context) {
         }.getOrDefault(ThemeMode.SYSTEM)
         val showAvatars = prefs[KEY_SHOW_THREAD_AVATARS] ?: true
         val snippetLines = (prefs[KEY_SNIPPET_MAX_LINES] ?: 2).coerceIn(1, 3)
-        val agent = prefs[KEY_DEFAULT_AGENT]?.takeIf { it == "agy" || it == "hermes" } ?: "agy"
+        val agent = normalizeAgentName(prefs[KEY_DEFAULT_AGENT])
         val workspace = prefs[KEY_DEFAULT_WORKSPACE].orEmpty()
         val shortcutsRaw = prefs[KEY_REPLY_SHORTCUTS]
         val shortcuts = if (shortcutsRaw.isNullOrBlank()) {
@@ -175,7 +175,7 @@ class AppStore(private val context: Context) {
 
     suspend fun saveDefaultAgent(agent: String) {
         dataStore.edit { prefs ->
-            prefs[KEY_DEFAULT_AGENT] = if (agent == "hermes") "hermes" else "agy"
+            prefs[KEY_DEFAULT_AGENT] = normalizeAgentName(agent)
         }
     }
 
@@ -252,7 +252,7 @@ class AppStore(private val context: Context) {
             json.encodeToString(ListSerializer(ReplyShortcut.serializer()), it)
         }
         dataStore.edit { prefs ->
-            prefs[KEY_DEFAULT_AGENT] = if (defaultAgent == "hermes") "hermes" else "agy"
+            prefs[KEY_DEFAULT_AGENT] = normalizeAgentName(defaultAgent)
             prefs[KEY_DEFAULT_WORKSPACE] = defaultWorkspace.trim()
             prefs[KEY_SAVED_WORKSPACES] = encodedWorkspaces
             if (encodedShortcuts != null) {

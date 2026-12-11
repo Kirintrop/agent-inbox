@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.agentinbox.app.R
 import com.agentinbox.app.data.ReplyShortcut
+import com.agentinbox.app.data.normalizeAgentName
 import com.agentinbox.app.data.ShortcutActionType
 import com.agentinbox.app.data.UploadResponse
 
@@ -84,7 +85,13 @@ internal fun NewSessionPane(
     onRemoveWorkspace: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedAgent by remember { mutableStateOf(state.settings.defaultAgent) }
+    // 新規セッションの既定ハーネス = 前回使ったもの（サーバー/ローカル両方に永続化）
+    var selectedAgent by remember { mutableStateOf(normalizeAgentName(state.settings.defaultAgent)) }
+    val enabledAgents = remember(state.bridgeHealth?.enabledAgents) {
+        (state.bridgeHealth?.enabledAgents ?: emptyList()).ifEmpty {
+            listOf("agy", "hermes", "opencode")
+        }
+    }
     var selectedModelId by remember { mutableStateOf<String?>(null) }
     var modelMenuExpanded by remember { mutableStateOf(false) }
     var selectedContextLength by remember { mutableStateOf<Int?>(null) }
@@ -120,6 +127,15 @@ internal fun NewSessionPane(
         else -> defaultModelLabel
     }
 
+    LaunchedEffect(enabledAgents) {
+        if (selectedAgent !in enabledAgents) {
+            selectedAgent = enabledAgents.firstOrNull() ?: "agy"
+            selectedModelId = null
+            selectedContextLength = null
+            selectedReasoning = null
+        }
+    }
+
     LaunchedEffect(selectedAgent) {
         onLoadModels(selectedAgent)
     }
@@ -151,30 +167,20 @@ internal fun NewSessionPane(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = selectedAgent == "agy",
-                    onClick = {
-                        if (selectedAgent != "agy") {
-                            selectedAgent = "agy"
-                            selectedModelId = null
-                            selectedContextLength = null
-                            selectedReasoning = null
-                        }
-                    },
-                    label = { Text("agy") }
-                )
-                FilterChip(
-                    selected = selectedAgent == "hermes",
-                    onClick = {
-                        if (selectedAgent != "hermes") {
-                            selectedAgent = "hermes"
-                            selectedModelId = null
-                            selectedContextLength = null
-                            selectedReasoning = null
-                        }
-                    },
-                    label = { Text("hermes") }
-                )
+                enabledAgents.forEach { agentKey ->
+                    FilterChip(
+                        selected = selectedAgent == agentKey,
+                        onClick = {
+                            if (selectedAgent != agentKey) {
+                                selectedAgent = agentKey
+                                selectedModelId = null
+                                selectedContextLength = null
+                                selectedReasoning = null
+                            }
+                        },
+                        label = { Text(agentKey) }
+                    )
+                }
             }
             ExposedDropdownMenuBox(
                 expanded = modelMenuExpanded,
