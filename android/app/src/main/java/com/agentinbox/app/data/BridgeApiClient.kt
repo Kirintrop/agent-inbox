@@ -476,6 +476,21 @@ object BridgeApiClient {
         json.decodeFromString(ThreadStatsResponse.serializer(), body)
     }
 
+    suspend fun getStaleThreads(
+        baseUrl: String,
+        accessToken: String,
+        days: Int = 30,
+        limit: Int = 200
+    ): StaleThreadsResponse = withContext(Dispatchers.IO) {
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/threads/stale?days=$days&exclude_pinned=true&exclude_starred=true&limit=$limit"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(StaleThreadsResponse.serializer(), body)
+    }
     suspend fun listUploads(
         baseUrl: String,
         accessToken: String

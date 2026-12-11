@@ -220,4 +220,10 @@
     <string name="share_target_new_session">新規セッションへ送る</string>
     <string name="share_target_existing_threads">または既存スレッドへ送る</string>
     <string name="share_target_cancel">キャンセル</string>
+    <string name="settings_section_stale">放置スレッドのお掃除</string>
+    <string name="stale_threads_summary">%1$d日以上未更新: %2$s件</string>
+    <string name="stale_threads_hint">ピン留め・スター付き・実行中のスレッドは自動で除外されます。</string>
+    <string name="stale_archive_action">まとめてアーカイブ</string>
+    <string name="stale_archive_confirm_title">放置スレッドをアーカイブしますか？</string>
+    <string name="stale_archive_confirm_body">%2$d日以上更新のない %1$d件のスレッドをまとめてアーカイブします。</string>
 </resources>

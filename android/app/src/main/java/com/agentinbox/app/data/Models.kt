@@ -428,3 +428,15 @@ data class SearchIndexRebuildResponse(
     @SerialName("db_size_bytes")
     val dbSizeBytes: Long = 0L
 )
+
+@Serializable
+@SerialName("StaleThreadsResponse")
+data class StaleThreadsResponse(
+    val days: Int = 30,
+    @SerialName("exclude_pinned")
+    val excludePinned: Boolean = true,
+    @SerialName("exclude_starred")
+    val excludeStarred: Boolean = true,
+    val total: Int = 0,
+    val items: List<ThreadSummary> = emptyList()
+)

@@ -99,6 +99,10 @@ data class InboxUiState(
     val isCleaningUploads: Boolean = false,
     val deletingUploadFilename: String? = null,
     val uploadActionMessage: String? = null,
+    val staleThreadsCount: Int? = null,
+    val staleThreadIds: List<String> = emptyList(),
+    val isCheckingStaleThreads: Boolean = false,
+    val isArchivingStaleThreads: Boolean = false,
     val pendingShare: IncomingShare? = null
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
@@ -1422,6 +1426,61 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 loadBridgeHealth()
             }.onFailure { err ->
                 _uiState.update { it.copy(isRebuildingSearchIndex = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun loadStaleThreads(days: Int = 30) {
+        val auth = _uiState.value.auth ?: return
+        if (_uiState.value.isCheckingStaleThreads) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingStaleThreads = true) }
+            runCatching {
+                BridgeApiClient.getStaleThreads(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    days = days
+                )
+            }.onSuccess { res ->
+                _uiState.update {
+                    it.copy(
+                        staleThreadsCount = res.total,
+                        staleThreadIds = res.items.map { t -> t.id },
+                        isCheckingStaleThreads = false
+                    )
+                }
+            }.onFailure {
+                _uiState.update { it.copy(isCheckingStaleThreads = false) }
+            }
+        }
+    }
+
+    fun archiveStaleThreads(days: Int = 30) {
+        val auth = _uiState.value.auth ?: return
+        val ids = _uiState.value.staleThreadIds
+        if (ids.isEmpty() || _uiState.value.isArchivingStaleThreads) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isArchivingStaleThreads = true) }
+            runCatching {
+                BridgeApiClient.bulkUpdateThreadState(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadIds = ids,
+                    patch = ThreadStatePatch(archived = true)
+                )
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        isArchivingStaleThreads = false,
+                        staleThreadsCount = 0,
+                        staleThreadIds = emptyList()
+                    )
+                }
+                refreshThreads()
+                loadStaleThreads(days)
+            }.onFailure { err ->
+                _uiState.update { it.copy(isArchivingStaleThreads = false) }
                 handleApiError(err)
             }
         }

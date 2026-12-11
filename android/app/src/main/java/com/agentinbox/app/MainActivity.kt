@@ -138,7 +138,9 @@ class MainActivity : ComponentActivity() {
                             onRefreshUploads = { viewModel.loadUploads() },
                             onDeleteUpload = { viewModel.deleteUploadedFile(it) },
                             onCleanupUploads = { viewModel.cleanupOldUploads(it) },
-                            onClearUploadActionMessage = { viewModel.clearUploadActionMessage() }
+                            onClearUploadActionMessage = { viewModel.clearUploadActionMessage() },
+                            onRefreshStaleThreads = { viewModel.loadStaleThreads() },
+                            onArchiveStaleThreads = { viewModel.archiveStaleThreads() }
                         )
                     }
                     else -> {

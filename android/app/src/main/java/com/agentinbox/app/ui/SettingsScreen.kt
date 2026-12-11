@@ -87,7 +87,9 @@ fun SettingsScreen(
     onRefreshUploads: () -> Unit,
     onDeleteUpload: (String) -> Unit,
     onCleanupUploads: (Int) -> Unit,
-    onClearUploadActionMessage: () -> Unit
+    onClearUploadActionMessage: () -> Unit,
+    onRefreshStaleThreads: () -> Unit = {},
+    onArchiveStaleThreads: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -115,6 +117,7 @@ fun SettingsScreen(
     LaunchedEffect(Unit) {
         onHealthCheck()
         onRefreshUploads()
+        onRefreshStaleThreads()
     }
 
     LaunchedEffect(state.searchRebuildResultMessage) {
@@ -454,7 +457,17 @@ fun SettingsScreen(
                 onDeleteFile = onDeleteUpload,
                 onCleanupOldFiles = onCleanupUploads
             )
-            
+
+            // Section 3.7: Stale Threads Cleanup
+            SettingsSectionTitle(stringResource(R.string.settings_section_stale))
+            StaleThreadsCard(
+                staleCount = state.staleThreadsCount,
+                isChecking = state.isCheckingStaleThreads,
+                isArchiving = state.isArchivingStaleThreads,
+                onRefresh = onRefreshStaleThreads,
+                onArchiveAll = onArchiveStaleThreads
+            )
+
             // Section 4: App Info
             SettingsSectionTitle(stringResource(R.string.settings_section_app))
             Card(modifier = Modifier.fillMaxWidth()) {

@@ -225,4 +225,10 @@
     <string name="share_target_new_session">Send to new session</string>
     <string name="share_target_existing_threads">Or send to an existing thread</string>
     <string name="share_target_cancel">Cancel</string>
+    <string name="settings_section_stale">Stale Threads Cleanup</string>
+    <string name="stale_threads_summary">Inactive for %1$d+ days: %2$s thread(s)</string>
+    <string name="stale_threads_hint">Pinned, starred, and running threads are excluded automatically.</string>
+    <string name="stale_archive_action">Archive all</string>
+    <string name="stale_archive_confirm_title">Archive stale threads?</string>
+    <string name="stale_archive_confirm_body">Archive %1$d thread(s) inactive for %2$d+ days?</string>
 </resources>
