@@ -60,7 +60,7 @@ from .models import (
     DeviceRevokeResponse,
 )
 from .detector import detect_agents, get_enabled_agents
-from .search_index import get_agy_search_index, search_threads
+from .search_index import get_agy_search_index, normalize_text, parse_query_terms, search_threads
 from .state_store import StateStore
 from .uploads import (
     cleanup_uploaded_files,
@@ -598,6 +598,7 @@ def list_threads(
     pinned_only: bool = False,
     starred_only: bool = False,
     running_only: bool = False,
+    has_note: bool = False,
     include_archived: bool = False,
     snoozed_only: bool = False,
     include_snoozed: bool = True,
@@ -638,6 +639,8 @@ def list_threads(
         threads = [t for t in threads if t.starred]
     if running_only:
         threads = [t for t in threads if t.status == "running"]
+    if has_note:
+        threads = [t for t in threads if bool((t.note or "").strip())]
     if not include_archived:
         threads = [t for t in threads if not t.archived]
     if snoozed_only:
@@ -714,6 +717,8 @@ def get_thread_messages(
     offset: int = Query(default=0, ge=0),
     include_thinking: bool = True,
     include_tools: bool = True,
+    role: Optional[Literal["user", "assistant", "tool", "system", "thinking"]] = None,
+    q: Optional[str] = None,
     order: Literal["asc", "desc"] = Query(default="asc"),
     _auth=Depends(authenticate_user),
 ):
@@ -730,6 +735,17 @@ def get_thread_messages(
         messages = [m for m in messages if m.role != "thinking"]
     if not include_tools:
         messages = [m for m in messages if m.role != "tool"]
+    if role is not None:
+        messages = [m for m in messages if m.role == role]
+    if q:
+        terms = parse_query_terms(q)
+        if terms:
+            filtered_messages = []
+            for m in messages:
+                haystack = normalize_text(f"{m.content or ''} {m.tool_name or ''}")
+                if all(term in haystack for term in terms):
+                    filtered_messages.append(m)
+            messages = filtered_messages
     if order == "desc":
         messages = list(reversed(messages))
 

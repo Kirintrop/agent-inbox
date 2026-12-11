@@ -460,7 +460,8 @@ def search_threads(threads: List[ThreadSummary], q: str, enabled_agents: Set[str
     # Normalize metadata
     meta_norm = {}
     for t in threads:
-        meta_norm[t.id] = normalize_text(f"{t.title} {t.snippet} {t.workspace} {t.agent}")
+        labels_str = " ".join(t.labels or [])
+        meta_norm[t.id] = normalize_text(f"{t.title} {t.custom_title or ''} {t.note or ''} {labels_str} {t.snippet} {t.workspace} {t.agent}")
     
     # Sync Agy index once per query
     active_agy_index = None

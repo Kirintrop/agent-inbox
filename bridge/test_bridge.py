@@ -1138,3 +1138,99 @@ def test_label_rename_merge_and_delete(client):
     del_missing = client.delete("/api/v1/labels/nonexistent", headers=headers)
     assert del_missing.status_code == 200
     assert del_missing.json() == {"name": "nonexistent", "updated_count": 0}
+
+
+def test_search_threads_metadata_fields(client):
+    """Test that search includes custom_title, note, and labels in metadata, plus has_note filter."""
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Set metadata on hermes:h1
+    res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={
+            "custom_title": "Custom Title Test",
+            "note": "部署共有チェックリスト確認済み",
+            "labels": ["release-blocker", "qa"],
+        },
+        headers=headers,
+    )
+    assert res.status_code == 200
+
+    # Search by custom title, note, and label
+    for q in ("Custom Title Test", "チェックリスト", "release-blocker"):
+        search_res = client.get("/api/v1/threads", params={"q": q}, headers=headers)
+        assert search_res.status_code == 200
+        ids = [t["id"] for t in search_res.json()["items"]]
+        assert ids == ["hermes:h1"]
+
+    # has_note=true returns only threads with non-empty note
+    note_res = client.get("/api/v1/threads", params={"has_note": "true"}, headers=headers)
+    assert note_res.status_code == 200
+    assert [t["id"] for t in note_res.json()["items"]] == ["hermes:h1"]
+
+    # Clearing note removes it from has_note=true
+    clear_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"note": ""},
+        headers=headers,
+    )
+    assert clear_res.status_code == 200
+    note_after = client.get("/api/v1/threads", params={"has_note": "true"}, headers=headers)
+    assert note_after.status_code == 200
+    assert note_after.json()["total"] == 0
+
+def test_get_thread_messages_filters(client, monkeypatch):
+    """Test message filtering by role, multi-term q, tool_name, pagination, and invalid role 422."""
+    from agent_inbox_bridge.models import ThreadMessage
+    import agent_inbox_bridge.main as bridge_main
+
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    sample_messages = [
+        ThreadMessage(id="m1", role="user", content="Please check database latency", timestamp="2026-12-11T00:00:01Z"),
+        ThreadMessage(id="m2", role="thinking", content="Inspecting SQL query plan", timestamp="2026-12-11T00:00:02Z"),
+        ThreadMessage(id="m3", role="tool", content="rows=1200 latency=450ms", tool_name="run_sql_query", timestamp="2026-12-11T00:00:03Z"),
+        ThreadMessage(id="m4", role="assistant", content="Database latency is caused by missing index", timestamp="2026-12-11T00:00:04Z"),
+        ThreadMessage(id="m5", role="user", content="Thanks, apply the index fix", timestamp="2026-12-11T00:00:05Z"),
+    ]
+    monkeypatch.setattr(bridge_main.HermesAdapter, "get_messages", staticmethod(lambda _ext_id: list(sample_messages)))
+
+    # Multi-term case-insensitive AND search
+    r1 = client.get("/api/v1/threads/hermes:h1/messages", params={"q": "database latency"}, headers=headers)
+    assert r1.status_code == 200
+    assert r1.json()["total"] == 2
+    assert [m["id"] for m in r1.json()["items"]] == ["m1", "m4"]
+
+    # tool_name search
+    r2 = client.get("/api/v1/threads/hermes:h1/messages", params={"q": "run_sql_query"}, headers=headers)
+    assert r2.status_code == 200
+    assert [m["id"] for m in r2.json()["items"]] == ["m3"]
+
+    # role filter
+    r3 = client.get("/api/v1/threads/hermes:h1/messages", params={"role": "user"}, headers=headers)
+    assert r3.status_code == 200
+    assert [m["id"] for m in r3.json()["items"]] == ["m1", "m5"]
+
+    # combined q + role
+    r4 = client.get("/api/v1/threads/hermes:h1/messages", params={"q": "index", "role": "assistant"}, headers=headers)
+    assert r4.status_code == 200
+    assert [m["id"] for m in r4.json()["items"]] == ["m4"]
+
+    # q + desc + pagination
+    r5 = client.get(
+        "/api/v1/threads/hermes:h1/messages",
+        params={"q": "database latency", "order": "desc", "limit": 1, "offset": 0},
+        headers=headers,
+    )
+    assert r5.status_code == 200
+    assert r5.json()["total"] == 2
+    assert r5.json()["has_more"] is True
+    assert [m["id"] for m in r5.json()["items"]] == ["m4"]
+
+    # invalid role -> 422
+    r6 = client.get("/api/v1/threads/hermes:h1/messages", params={"role": "invalid_role"}, headers=headers)
+    assert r6.status_code == 422
