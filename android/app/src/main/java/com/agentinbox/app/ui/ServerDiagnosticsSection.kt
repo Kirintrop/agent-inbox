@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,7 +34,8 @@ fun ServerDiagnosticsCard(
     isLoading: Boolean,
     isRebuilding: Boolean,
     onRefresh: () -> Unit,
-    onRebuildIndex: () -> Unit
+    onRebuildIndex: () -> Unit,
+    onClearLocalCache: () -> Unit = {}
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -92,6 +94,27 @@ fun ServerDiagnosticsCard(
                             )
                         )
                     }
+                    val stateDbBytes = health.stateDbSizeBytes
+                    if (stateDbBytes != null && stateDbBytes > 0L) {
+                        DiagnosticsMetricRow(
+                            label = stringResource(R.string.diagnostics_state_db),
+                            value = formatByteSize(stateDbBytes)
+                        )
+                    }
+                    val diskText = formatDiskFree(health.diskFreeBytes, health.diskTotalBytes)
+                    if (diskText.isNotEmpty()) {
+                        DiagnosticsMetricRow(
+                            label = stringResource(R.string.diagnostics_disk_free),
+                            value = diskText
+                        )
+                    }
+                    val activeDevices = health.activeDevices
+                    if (activeDevices != null) {
+                        DiagnosticsMetricRow(
+                            label = stringResource(R.string.diagnostics_active_devices),
+                            value = "$activeDevices"
+                        )
+                    }
                 }
                 else -> {
                     Text(
@@ -148,8 +171,28 @@ fun ServerDiagnosticsCard(
                     )
                 }
             }
+
+            OutlinedButton(
+                onClick = onClearLocalCache,
+                enabled = !isLoading && !isRebuilding,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DeleteSweep,
+                    contentDescription = null
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.diagnostics_clear_cache))
+            }
         }
     }
+}
+
+fun formatDiskFree(freeBytes: Long?, totalBytes: Long?): String {
+    if (freeBytes == null || freeBytes < 0L) return ""
+    val freeText = formatByteSize(freeBytes)
+    if (totalBytes == null || totalBytes <= 0L) return freeText
+    return "$freeText / ${formatByteSize(totalBytes)}"
 }
 
 @Composable

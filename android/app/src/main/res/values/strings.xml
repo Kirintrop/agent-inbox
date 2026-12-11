@@ -275,4 +275,9 @@
     <string name="sort_recent">Recent</string>
     <string name="sort_unread_first">Unread first</string>
     <string name="sort_most_messages">Most msgs</string>
+    <string name="diagnostics_state_db">State DB</string>
+    <string name="diagnostics_disk_free">Disk free</string>
+    <string name="diagnostics_active_devices">Active devices</string>
+    <string name="diagnostics_clear_cache">Clear local cache &amp; reset filters</string>
+    <string name="diagnostics_cache_cleared">Local cache cleared and filters reset</string>
 </resources>

@@ -133,6 +133,14 @@ class AppStore(private val context: Context) {
         }
     }
 
+    suspend fun clearLocalCaches() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_CACHED_THREADS)
+            prefs.remove(KEY_CACHED_THREAD_STATS)
+            prefs.remove(KEY_SEARCH_HISTORY)
+        }
+    }
+
     suspend fun saveCachedThreads(threads: List<ThreadSummary>) {
         val encoded = json.encodeToString(ListSerializer(ThreadSummary.serializer()), threads)
         dataStore.edit { prefs ->

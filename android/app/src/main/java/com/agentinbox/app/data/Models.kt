@@ -411,7 +411,15 @@ data class BridgeHealthResponse(
     @SerialName("total_threads")
     val totalThreads: Int = 0,
     @SerialName("search_index")
-    val searchIndex: SearchIndexStats? = null
+    val searchIndex: SearchIndexStats? = null,
+    @SerialName("state_db_size_bytes")
+    val stateDbSizeBytes: Long? = null,
+    @SerialName("active_devices")
+    val activeDevices: Int? = null,
+    @SerialName("disk_free_bytes")
+    val diskFreeBytes: Long? = null,
+    @SerialName("disk_total_bytes")
+    val diskTotalBytes: Long? = null
 )
 
 @Serializable

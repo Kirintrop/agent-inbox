@@ -1766,6 +1766,29 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(searchRebuildResultMessage = null) }
     }
 
+    fun clearLocalCachesAndResetFilters() {
+        viewModelScope.launch {
+            store.clearLocalCaches()
+            _uiState.update {
+                it.copy(
+                    searchQuery = "",
+                    searchResults = null,
+                    searchHistory = emptyList(),
+                    filter = InboxFilter.ALL,
+                    selectedLabel = null,
+                    selectedWorkspace = null,
+                    selectedAgent = null,
+                    sortOrder = ThreadSortOrder.RECENT,
+                    threadStats = null,
+                    searchRebuildResultMessage = getApplication<Application>().getString(R.string.diagnostics_cache_cleared)
+                )
+            }
+            InboxWidget.refreshAll(getApplication())
+            refreshThreads()
+            loadBridgeHealth()
+        }
+    }
+
     fun loadUploads() {
         val auth = _uiState.value.auth ?: return
         if (_uiState.value.isLoadingUploads) return

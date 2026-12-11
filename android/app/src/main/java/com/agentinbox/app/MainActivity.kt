@@ -135,6 +135,7 @@ class MainActivity : ComponentActivity() {
                             onHealthCheck = { viewModel.loadBridgeHealth() },
                             onRebuildSearchIndex = { viewModel.rebuildSearchIndex() },
                             onClearSearchRebuildMessage = { viewModel.clearSearchRebuildMessage() },
+                            onClearLocalCache = { viewModel.clearLocalCachesAndResetFilters() },
                             onRefreshUploads = { viewModel.loadUploads() },
                             onDeleteUpload = { viewModel.deleteUploadedFile(it) },
                             onCleanupUploads = { viewModel.cleanupOldUploads(it) },

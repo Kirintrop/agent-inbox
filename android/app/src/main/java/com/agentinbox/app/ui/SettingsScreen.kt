@@ -84,6 +84,7 @@ fun SettingsScreen(
     onHealthCheck: () -> Unit,
     onRebuildSearchIndex: () -> Unit,
     onClearSearchRebuildMessage: () -> Unit,
+    onClearLocalCache: () -> Unit = {},
     onRefreshUploads: () -> Unit,
     onDeleteUpload: (String) -> Unit,
     onCleanupUploads: (Int) -> Unit,
@@ -455,7 +456,8 @@ fun SettingsScreen(
                 isLoading = state.isLoadingBridgeHealth,
                 isRebuilding = state.isRebuildingSearchIndex,
                 onRefresh = onHealthCheck,
-                onRebuildIndex = onRebuildSearchIndex
+                onRebuildIndex = onRebuildSearchIndex,
+                onClearLocalCache = onClearLocalCache
             )
             
             // Section 3.6: Upload Storage

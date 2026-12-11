@@ -270,4 +270,9 @@
     <string name="sort_recent">更新順</string>
     <string name="sort_unread_first">未読優先</string>
     <string name="sort_most_messages">件数順</string>
+    <string name="diagnostics_state_db">状態DB</string>
+    <string name="diagnostics_disk_free">ディスク空き容量</string>
+    <string name="diagnostics_active_devices">有効な端末数</string>
+    <string name="diagnostics_clear_cache">キャッシュ削除＆フィルタ初期化</string>
+    <string name="diagnostics_cache_cleared">ローカルキャッシュを削除しフィルタを初期化しました</string>
 </resources>
