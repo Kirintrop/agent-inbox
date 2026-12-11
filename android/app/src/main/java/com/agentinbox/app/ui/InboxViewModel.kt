@@ -114,6 +114,8 @@ data class InboxUiState(
     val isLoadingDevices: Boolean = false,
     val revokingDeviceId: String? = null,
     val deviceActionMessage: String? = null,
+    val isManagingLabels: Boolean = false,
+    val labelActionMessage: String? = null,
     val availableLabels: List<LabelStat> = emptyList(),
     val selectedLabel: String? = null,
     val selectedWorkspace: String? = null,
@@ -766,6 +768,79 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
             val next = if (label != null && state.selectedLabel == label) null else label
             state.copy(selectedLabel = next)
         }
+    }
+
+    fun renameLabelAcrossThreads(oldName: String, newName: String) {
+        val auth = _uiState.value.auth ?: return
+        val oldClean = oldName.trim()
+        val newClean = newName.trim()
+        if (oldClean.isEmpty() || newClean.isEmpty() || oldClean == newClean) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isManagingLabels = true, labelActionMessage = null) }
+            runCatching {
+                BridgeApiClient.renameLabel(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    oldName = oldClean,
+                    newName = newClean
+                )
+            }.onSuccess { res ->
+                val msg = getApplication<Application>().getString(
+                    R.string.labels_renamed_message,
+                    res.oldName,
+                    res.newName,
+                    res.updatedCount
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        isManagingLabels = false,
+                        labelActionMessage = msg,
+                        selectedLabel = if (state.selectedLabel == res.oldName) res.newName else state.selectedLabel
+                    )
+                }
+                refreshThreads()
+            }.onFailure { err ->
+                _uiState.update { it.copy(isManagingLabels = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun deleteLabelAcrossThreads(label: String) {
+        val auth = _uiState.value.auth ?: return
+        val clean = label.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isManagingLabels = true, labelActionMessage = null) }
+            runCatching {
+                BridgeApiClient.deleteLabel(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    label = clean
+                )
+            }.onSuccess { res ->
+                val msg = getApplication<Application>().getString(
+                    R.string.labels_deleted_message,
+                    res.name,
+                    res.updatedCount
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        isManagingLabels = false,
+                        labelActionMessage = msg,
+                        selectedLabel = if (state.selectedLabel == res.name) null else state.selectedLabel
+                    )
+                }
+                refreshThreads()
+            }.onFailure { err ->
+                _uiState.update { it.copy(isManagingLabels = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun clearLabelActionMessage() {
+        _uiState.update { it.copy(labelActionMessage = null) }
     }
 
     fun selectWorkspace(workspacePath: String?) {
@@ -1940,6 +2015,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     pendingShare = null,
                     pairedDevices = emptyList(),
                     deviceActionMessage = null,
+                    labelActionMessage = null,
                     availableLabels = emptyList(),
                     selectedLabel = null,
                     selectedWorkspace = null,

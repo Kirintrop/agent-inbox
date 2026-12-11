@@ -283,4 +283,15 @@
     <string name="active_filters_summary">%1$d filter(s) active · %2$d shown</string>
     <string name="clear_all_filters">Clear filters</string>
     <string name="empty_filtered_inbox">No threads match the current filters.</string>
+    <string name="settings_section_labels">Label Management</string>
+    <string name="labels_manage_empty">No labels in use.</string>
+    <string name="labels_rename_title">Rename #%1$s</string>
+    <string name="labels_rename_hint">New label name</string>
+    <string name="labels_rename_action">Rename</string>
+    <string name="labels_delete_title">Delete label everywhere?</string>
+    <string name="labels_delete_body">Remove #%1$s from all threads?</string>
+    <string name="labels_delete_action">Delete</string>
+    <string name="labels_renamed_message">Renamed #%1$s to #%2$s (%3$d threads)</string>
+    <string name="labels_deleted_message">Removed #%1$s (%2$d threads)</string>
+    <string name="labels_dismiss">Dismiss</string>
 </resources>

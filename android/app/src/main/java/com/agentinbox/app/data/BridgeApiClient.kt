@@ -612,4 +612,40 @@ object BridgeApiClient {
         val body = executeRequest(request)
         json.decodeFromString(LabelListResponse.serializer(), body)
     }
+
+    suspend fun renameLabel(
+        baseUrl: String,
+        accessToken: String,
+        oldName: String,
+        newName: String
+    ): LabelRenameResponse = withContext(Dispatchers.IO) {
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/labels/rename"
+        val payload = json.encodeToString(
+            LabelRenameRequest.serializer(),
+            LabelRenameRequest(oldName = oldName, newName = newName)
+        )
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .post(payload.toRequestBody(jsonMediaType))
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(LabelRenameResponse.serializer(), body)
+    }
+
+    suspend fun deleteLabel(
+        baseUrl: String,
+        accessToken: String,
+        label: String
+    ): LabelDeleteResponse = withContext(Dispatchers.IO) {
+        val encoded = URLEncoder.encode(label, "UTF-8").replace("+", "%20")
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/labels/$encoded"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .delete()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(LabelDeleteResponse.serializer(), body)
+    }
 }

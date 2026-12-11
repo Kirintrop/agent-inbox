@@ -144,7 +144,11 @@ class MainActivity : ComponentActivity() {
                             onArchiveStaleThreads = { viewModel.archiveStaleThreads() },
                             onRefreshDevices = { viewModel.loadDevices() },
                             onRevokeDevice = { viewModel.revokeDevice(it) },
-                            onClearDeviceActionMessage = { viewModel.clearDeviceActionMessage() }
+                            onClearDeviceActionMessage = { viewModel.clearDeviceActionMessage() },
+                            onRefreshLabels = { viewModel.refreshLabels() },
+                            onRenameLabel = { oldName, newName -> viewModel.renameLabelAcrossThreads(oldName, newName) },
+                            onDeleteLabel = { viewModel.deleteLabelAcrossThreads(it) },
+                            onClearLabelActionMessage = { viewModel.clearLabelActionMessage() }
                         )
                     }
                     else -> {

@@ -93,7 +93,11 @@ fun SettingsScreen(
     onArchiveStaleThreads: () -> Unit = {},
     onRefreshDevices: () -> Unit = {},
     onRevokeDevice: (String) -> Unit = {},
-    onClearDeviceActionMessage: () -> Unit = {}
+    onClearDeviceActionMessage: () -> Unit = {},
+    onRefreshLabels: () -> Unit = {},
+    onRenameLabel: (String, String) -> Unit = { _, _ -> },
+    onDeleteLabel: (String) -> Unit = {},
+    onClearLabelActionMessage: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -490,6 +494,18 @@ fun SettingsScreen(
                 revokingDeviceId = state.revokingDeviceId,
                 onRefresh = onRefreshDevices,
                 onRevokeDevice = onRevokeDevice
+            )
+
+            // Section 3.9: Label Management
+            SettingsSectionTitle(stringResource(R.string.settings_section_labels))
+            LabelManagementCard(
+                labels = state.availableLabels,
+                isBusy = state.isManagingLabels,
+                actionMessage = state.labelActionMessage,
+                onRefresh = onRefreshLabels,
+                onRenameLabel = onRenameLabel,
+                onDeleteLabel = onDeleteLabel,
+                onClearMessage = onClearLabelActionMessage
             )
 
             // Section 4: App Info

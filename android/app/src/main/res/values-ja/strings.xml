@@ -278,4 +278,15 @@
     <string name="active_filters_summary">フィルタ %1$d件適用中・%2$d件表示</string>
     <string name="clear_all_filters">フィルタ解除</string>
     <string name="empty_filtered_inbox">現在のフィルタ条件に一致するスレッドはありません。</string>
+    <string name="settings_section_labels">ラベル一括管理</string>
+    <string name="labels_manage_empty">使用中のラベルはありません。</string>
+    <string name="labels_rename_title">#%1$s の名前を変更</string>
+    <string name="labels_rename_hint">新しいラベル名</string>
+    <string name="labels_rename_action">名前変更</string>
+    <string name="labels_delete_title">ラベルを一括削除しますか？</string>
+    <string name="labels_delete_body">全スレッドから #%1$s を削除します。</string>
+    <string name="labels_delete_action">削除</string>
+    <string name="labels_renamed_message">#%1$s を #%2$s に変更しました（%3$d件）</string>
+    <string name="labels_deleted_message">#%1$s を削除しました（%2$d件）</string>
+    <string name="labels_dismiss">閉じる</string>
 </resources>
