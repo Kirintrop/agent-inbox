@@ -396,6 +396,25 @@ data class BridgeHealthResponse(
 )
 
 @Serializable
+@SerialName("ThreadStatsResponse")
+data class ThreadStatsResponse(
+    val total: Int = 0,
+    val active: Int = 0,
+    val archived: Int = 0,
+    val unread: Int = 0,
+    val pinned: Int = 0,
+    val starred: Int = 0,
+    val running: Int = 0,
+    @SerialName("by_agent")
+    val byAgent: Map<String, Int> = emptyMap()
+)
+
+fun formatFilterChipLabel(baseLabel: String, count: Int?): String {
+    if (count == null || count <= 0) return baseLabel
+    return "$baseLabel ($count)"
+}
+
+@Serializable
 @SerialName("SearchIndexRebuildResponse")
 data class SearchIndexRebuildResponse(
     val status: String = "ok",

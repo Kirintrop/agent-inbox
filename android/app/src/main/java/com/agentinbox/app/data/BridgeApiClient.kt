@@ -461,4 +461,18 @@ object BridgeApiClient {
         val body = executeRequest(request)
         json.decodeFromString(UserPreferencesResponse.serializer(), body)
     }
+
+    suspend fun getThreadStats(
+        baseUrl: String,
+        accessToken: String
+    ): ThreadStatsResponse = withContext(Dispatchers.IO) {
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/stats"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(ThreadStatsResponse.serializer(), body)
+    }
 }

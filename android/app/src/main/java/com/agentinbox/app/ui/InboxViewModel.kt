@@ -22,6 +22,7 @@ import com.agentinbox.app.data.ThreadDetail
 import com.agentinbox.app.data.ThreadExportResponse
 import com.agentinbox.app.data.ThreadMessage
 import com.agentinbox.app.data.ThreadStatePatch
+import com.agentinbox.app.data.ThreadStatsResponse
 import com.agentinbox.app.data.ThreadSummary
 import com.agentinbox.app.data.UnauthorizedException
 import com.agentinbox.app.widget.InboxWidget
@@ -65,6 +66,7 @@ data class InboxUiState(
     val searchResults: List<ThreadSummary>? = null,
     val isSearching: Boolean = false,
     val searchHistory: List<String> = emptyList(),
+    val threadStats: ThreadStatsResponse? = null,
     val filter: InboxFilter = InboxFilter.ALL,
     val errorMessage: String? = null,
     val availableUpdate: AppVersionInfo? = null,
@@ -315,6 +317,16 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 InboxWidget.refreshAll(getApplication())
             }.onFailure { err ->
                 handleApiError(err, stopListLoading = true)
+            }
+        }
+        viewModelScope.launch {
+            runCatching {
+                BridgeApiClient.getThreadStats(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken
+                )
+            }.onSuccess { stats ->
+                _uiState.update { it.copy(threadStats = stats) }
             }
         }
         val currentId = _uiState.value.selectedThreadId

@@ -147,6 +147,7 @@ import com.agentinbox.app.data.ThreadExportResponse
 import com.agentinbox.app.data.UploadResponse
 import com.agentinbox.app.data.ThreadMessage
 import com.agentinbox.app.data.ThreadSummary
+import com.agentinbox.app.data.formatFilterChipLabel
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -601,35 +602,36 @@ private fun ThreadListPane(
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val stats = state.threadStats
             FilterChip(
                 selected = state.filter == InboxFilter.ALL,
                 onClick = { onFilterChange(InboxFilter.ALL) },
-                label = { Text(stringResource(R.string.filter_all)) }
+                label = { Text(formatFilterChipLabel(stringResource(R.string.filter_all), stats?.active)) }
             )
             FilterChip(
                 selected = state.filter == InboxFilter.UNREAD,
                 onClick = { onFilterChange(InboxFilter.UNREAD) },
-                label = { Text(stringResource(R.string.filter_unread)) }
+                label = { Text(formatFilterChipLabel(stringResource(R.string.filter_unread), stats?.unread)) }
             )
             FilterChip(
                 selected = state.filter == InboxFilter.STARRED,
                 onClick = { onFilterChange(InboxFilter.STARRED) },
-                label = { Text(stringResource(R.string.filter_starred)) }
+                label = { Text(formatFilterChipLabel(stringResource(R.string.filter_starred), stats?.starred)) }
             )
             FilterChip(
                 selected = state.filter == InboxFilter.ARCHIVED,
                 onClick = { onFilterChange(InboxFilter.ARCHIVED) },
-                label = { Text(stringResource(R.string.filter_archived)) }
+                label = { Text(formatFilterChipLabel(stringResource(R.string.filter_archived), stats?.archived)) }
             )
             FilterChip(
                 selected = state.filter == InboxFilter.PINNED,
                 onClick = { onFilterChange(InboxFilter.PINNED) },
-                label = { Text(stringResource(R.string.filter_pinned)) }
+                label = { Text(formatFilterChipLabel(stringResource(R.string.filter_pinned), stats?.pinned)) }
             )
             FilterChip(
                 selected = state.filter == InboxFilter.RUNNING,
                 onClick = { onFilterChange(InboxFilter.RUNNING) },
-                label = { Text(stringResource(R.string.filter_running)) }
+                label = { Text(formatFilterChipLabel(stringResource(R.string.filter_running), stats?.running)) }
             )
         }
 
