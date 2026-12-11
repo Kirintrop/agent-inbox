@@ -254,4 +254,7 @@
     <string name="workspace_filter">Workspace</string>
     <string name="workspace_filter_clear">All workspaces</string>
     <string name="jump_to_latest">Jump to latest</string>
+    <string name="msg_filter_all">All (%1$d)</string>
+    <string name="msg_filter_conversation">Chat (%1$d)</string>
+    <string name="msg_filter_tools">Tools (%1$d)</string>
 </resources>

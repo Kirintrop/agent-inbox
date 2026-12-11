@@ -249,4 +249,7 @@
     <string name="workspace_filter">ワークスペース</string>
     <string name="workspace_filter_clear">すべて</string>
     <string name="jump_to_latest">最新へ移動</string>
+    <string name="msg_filter_all">すべて (%1$d)</string>
+    <string name="msg_filter_conversation">会話のみ (%1$d)</string>
+    <string name="msg_filter_tools">ツール (%1$d)</string>
 </resources>

@@ -1117,13 +1117,24 @@ private fun ThreadDetailPane(
         )
     }
 
+    var messageRoleFilter by remember(detail.id) { mutableStateOf(MessageRoleFilter.ALL) }
+    val displayedMessages = remember(detail.messages, messageRoleFilter) {
+        filterThreadMessages(detail.messages, messageRoleFilter)
+    }
+    val toolMessageCount = remember(detail.messages) {
+        countToolOrThinkingMessages(detail.messages)
+    }
+    val conversationMessageCount = remember(detail.messages) {
+        detail.messages.count { it.role == "user" || it.role == "assistant" }
+    }
+
     var showInChatSearch by remember(detail.id) { mutableStateOf(initialSearchQuery.isNotBlank()) }
     var inChatQuery by remember(detail.id) { mutableStateOf(initialSearchQuery) }
     val activeHighlightTerms = remember(showInChatSearch, inChatQuery) {
         if (showInChatSearch) parseInChatSearchTerms(inChatQuery) else emptyList()
     }
-    val matchedIndices = remember(detail.messages, showInChatSearch, inChatQuery) {
-        if (showInChatSearch) findMatchingMessageIndices(detail.messages, inChatQuery) else emptyList()
+    val matchedIndices = remember(displayedMessages, showInChatSearch, inChatQuery) {
+        if (showInChatSearch) findMatchingMessageIndices(displayedMessages, inChatQuery) else emptyList()
     }
     var currentMatchPos by remember(detail.id, showInChatSearch, inChatQuery) {
         mutableStateOf(if (matchedIndices.isNotEmpty()) matchedIndices.lastIndex else 0)
@@ -1338,12 +1349,20 @@ private fun ThreadDetailPane(
             }
         }
 
+        MessageRoleFilterBar(
+            selected = messageRoleFilter,
+            totalCount = detail.messages.size,
+            conversationCount = conversationMessageCount,
+            toolCount = toolMessageCount,
+            onSelect = { messageRoleFilter = it }
+        )
+
         HorizontalDivider()
 
         val listState = rememberLazyListState()
         val detailScope = rememberCoroutineScope()
         val isRunning = detail.status == "running"
-        val totalItems = detail.messages.size + if (isRunning) 1 else 0
+        val totalItems = displayedMessages.size + if (isRunning) 1 else 0
         val density = LocalDensity.current
         val imeBottom = WindowInsets.ime.getBottom(density)
         val isAtBottom by remember(totalItems) {
@@ -1355,11 +1374,11 @@ private fun ThreadDetailPane(
             }
         }
         var pendingNewMessages by remember(detail.id) { mutableStateOf(0) }
-        var lastSeenMessageCount by remember(detail.id) { mutableStateOf(detail.messages.size) }
+        var lastSeenMessageCount by remember(detail.id) { mutableStateOf(displayedMessages.size) }
 
         LaunchedEffect(detail.id) {
             pendingNewMessages = 0
-            lastSeenMessageCount = detail.messages.size
+            lastSeenMessageCount = displayedMessages.size
             if (totalItems > 0 && currentMatchedMessageIndex == null) {
                 listState.scrollToItem(totalItems - 1)
             }
@@ -1370,7 +1389,7 @@ private fun ThreadDetailPane(
             }
         }
         LaunchedEffect(detail.id, totalItems, imeBottom) {
-            val currentCount = detail.messages.size
+            val currentCount = displayedMessages.size
             if (isAtBottom || imeBottom > 0) {
                 pendingNewMessages = 0
                 if (totalItems > 0 && currentMatchedMessageIndex == null) {
@@ -1388,7 +1407,7 @@ private fun ThreadDetailPane(
         }
         LaunchedEffect(detail.id, matchedIndices, safeMatchPos) {
             val targetIdx = matchedIndices.getOrNull(safeMatchPos)
-            if (targetIdx != null && targetIdx in detail.messages.indices) {
+            if (targetIdx != null && targetIdx in displayedMessages.indices) {
                 listState.animateScrollToItem(targetIdx)
             }
         }
@@ -1437,7 +1456,7 @@ private fun ThreadDetailPane(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                itemsIndexed(detail.messages, key = { _, msg -> msg.id }) { idx, msg ->
+                itemsIndexed(displayedMessages, key = { _, msg -> msg.id }) { idx, msg ->
                     MessageItem(
                         message = msg,
                         auth = auth,
