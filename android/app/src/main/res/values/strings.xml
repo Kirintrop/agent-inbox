@@ -34,6 +34,7 @@
     <string name="widget_title">Agent Inbox</string>
     <string name="widget_empty">No messages</string>
     <string name="widget_open_app">Open App</string>
+    <string name="widget_running_badge">Run %1$s</string>
     <string name="error_network">Network error occurred</string>
     <string name="error_unauthorized">Unauthorized access</string>
     <string name="reply_hint">Reply to agent…</string>

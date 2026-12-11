@@ -41,6 +41,7 @@ class AppStore(private val context: Context) {
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
         private val KEY_ACCESS_TOKEN = stringPreferencesKey("access_token")
         private val KEY_CACHED_THREADS = stringPreferencesKey("cached_threads_json")
+        private val KEY_CACHED_THREAD_STATS = stringPreferencesKey("cached_thread_stats_json")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_SHOW_THREAD_AVATARS = booleanPreferencesKey("show_thread_avatars")
         private val KEY_SNIPPET_MAX_LINES = intPreferencesKey("snippet_max_lines")
@@ -72,6 +73,13 @@ class AppStore(private val context: Context) {
         runCatching {
             json.decodeFromString(ListSerializer(ThreadSummary.serializer()), raw)
         }.getOrDefault(emptyList())
+    }
+
+    val cachedThreadStatsFlow: Flow<ThreadStatsResponse?> = dataStore.data.map { prefs ->
+        val raw = prefs[KEY_CACHED_THREAD_STATS] ?: return@map null
+        runCatching {
+            json.decodeFromString(ThreadStatsResponse.serializer(), raw)
+        }.getOrNull()
     }
 
     val appSettingsFlow: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -121,6 +129,7 @@ class AppStore(private val context: Context) {
     suspend fun clearAuth() {
         dataStore.edit { prefs ->
             prefs.remove(KEY_ACCESS_TOKEN)
+            prefs.remove(KEY_CACHED_THREAD_STATS)
         }
     }
 
@@ -128,6 +137,13 @@ class AppStore(private val context: Context) {
         val encoded = json.encodeToString(ListSerializer(ThreadSummary.serializer()), threads)
         dataStore.edit { prefs ->
             prefs[KEY_CACHED_THREADS] = encoded
+        }
+    }
+
+    suspend fun saveCachedThreadStats(stats: ThreadStatsResponse) {
+        val encoded = json.encodeToString(ThreadStatsResponse.serializer(), stats)
+        dataStore.edit { prefs ->
+            prefs[KEY_CACHED_THREAD_STATS] = encoded
         }
     }
 
@@ -210,6 +226,8 @@ class AppStore(private val context: Context) {
     }
 
     suspend fun getCachedThreadsOnce(): List<ThreadSummary> = cachedThreadsFlow.first()
+
+    suspend fun getCachedThreadStatsOnce(): ThreadStatsResponse? = cachedThreadStatsFlow.first()
 
     suspend fun getAuthOnce(): AuthConfig? = authFlow.first()
 

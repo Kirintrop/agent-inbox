@@ -42,6 +42,8 @@ import androidx.glance.unit.ColorProvider
 import com.agentinbox.app.MainActivity
 import com.agentinbox.app.R
 import com.agentinbox.app.data.AppStore
+import com.agentinbox.app.data.BridgeApiClient
+import com.agentinbox.app.data.ThreadStatsResponse
 import com.agentinbox.app.data.ThreadSummary
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -55,19 +57,46 @@ class InboxWidget : GlanceAppWidget() {
         val initialThreads = runCatching {
             store.getCachedThreadsOnce()
         }.getOrDefault(emptyList())
+        val initialStats = runCatching {
+            store.getCachedThreadStatsOnce()
+        }.getOrNull()
+        val freshStats = runCatching {
+            val auth = store.getAuthOnce() ?: return@runCatching null
+            BridgeApiClient.getThreadStats(
+                baseUrl = auth.baseUrl,
+                accessToken = auth.accessToken
+            )
+        }.getOrNull()
+        if (freshStats != null) {
+            runCatching { store.saveCachedThreadStats(freshStats) }
+        }
+        val resolvedInitialStats = freshStats ?: initialStats
 
         provideContent {
             val allThreadsState = store.cachedThreadsFlow.collectAsState(initial = initialThreads)
+            val statsState = store.cachedThreadStatsFlow.collectAsState(initial = resolvedInitialStats)
             val threads = allThreadsState.value.filter { !it.archived }.take(20)
             GlanceTheme {
-                WidgetContent(context = context, threads = threads)
+                WidgetContent(
+                    context = context,
+                    threads = threads,
+                    stats = statsState.value,
+                    allThreads = allThreadsState.value
+                )
             }
         }
     }
 
     @Composable
-    private fun WidgetContent(context: Context, threads: List<ThreadSummary>) {
-        val unreadCount = threads.count { it.unread }
+    private fun WidgetContent(
+        context: Context,
+        threads: List<ThreadSummary>,
+        stats: ThreadStatsResponse?,
+        allThreads: List<ThreadSummary>
+    ) {
+        val badges = resolveWidgetBadges(stats = stats, fallbackThreads = allThreads)
+        val runningBadgeText = formatWidgetBadgeCount(badges.runningCount)
+        val unreadBadgeText = formatWidgetBadgeCount(badges.unreadCount)
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -102,7 +131,28 @@ class InboxWidget : GlanceAppWidget() {
                     )
                 )
                 Spacer(modifier = GlanceModifier.defaultWeight())
-                if (unreadCount > 0) {
+                if (runningBadgeText.isNotEmpty()) {
+                    Box(
+                        modifier = GlanceModifier
+                            .background(GlanceTheme.colors.tertiaryContainer)
+                            .cornerRadius(10.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = context.getString(R.string.widget_running_badge, runningBadgeText),
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onTertiaryContainer,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
+                }
+                if (runningBadgeText.isNotEmpty() && unreadBadgeText.isNotEmpty()) {
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                }
+                if (unreadBadgeText.isNotEmpty()) {
                     Box(
                         modifier = GlanceModifier
                             .background(GlanceTheme.colors.primary)
@@ -111,7 +161,7 @@ class InboxWidget : GlanceAppWidget() {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "$unreadCount",
+                            text = unreadBadgeText,
                             style = TextStyle(
                                 color = GlanceTheme.colors.onPrimary,
                                 fontSize = 12.sp,

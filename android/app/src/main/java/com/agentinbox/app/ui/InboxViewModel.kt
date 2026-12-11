@@ -352,6 +352,8 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }.onSuccess { stats ->
                 _uiState.update { it.copy(threadStats = stats) }
+                store.saveCachedThreadStats(stats)
+                InboxWidget.refreshAll(getApplication())
             }
         }
         refreshLabels()

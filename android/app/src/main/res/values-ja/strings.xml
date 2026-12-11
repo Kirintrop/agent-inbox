@@ -34,6 +34,7 @@
     <string name="widget_title">Agent Inbox</string>
     <string name="widget_empty">メッセージがありません</string>
     <string name="widget_open_app">アプリを開く</string>
+    <string name="widget_running_badge">実行 %1$s</string>
     <string name="error_network">ネットワークエラーが発生しました</string>
     <string name="error_unauthorized">無効なアクセス</string>
     <string name="reply_hint">エージェントへ返信…</string>

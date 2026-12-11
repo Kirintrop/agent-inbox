@@ -37,11 +37,16 @@ class InboxWidgetReceiver : GlanceAppWidgetReceiver() {
         val store = AppStore(context)
         val auth = store.getAuthOnce() ?: return
         val prevCached = store.getCachedThreadsOnce()
+        val prevStats = store.getCachedThreadStatsOnce()
+        val targetThread = prevCached.firstOrNull { it.id == threadId }
 
         val optimistic = prevCached.map {
             if (it.id == threadId) it.copy(archived = true) else it
         }
         store.saveCachedThreads(optimistic)
+        applyOptimisticArchiveToStats(prevStats, targetThread)?.let {
+            store.saveCachedThreadStats(it)
+        }
         InboxWidget.refreshAll(context)
 
         val result = runCatching {
@@ -59,12 +64,23 @@ class InboxWidgetReceiver : GlanceAppWidgetReceiver() {
                 if (it.id == updated.id) updated else it
             }
             store.saveCachedThreads(synced)
+            runCatching {
+                BridgeApiClient.getThreadStats(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken
+                )
+            }.getOrNull()?.let { freshStats ->
+                store.saveCachedThreadStats(freshStats)
+            }
             InboxWidget.refreshAll(context)
         }.onFailure {
             store.saveCachedThreads(prevCached)
+            prevStats?.let { store.saveCachedThreadStats(it) }
             InboxWidget.refreshAll(context)
         }
     }
+
+
 
     companion object {
         const val ACTION_ARCHIVE_THREAD = "com.agentinbox.app.widget.ACTION_ARCHIVE_THREAD"
