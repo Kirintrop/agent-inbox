@@ -475,4 +475,51 @@ object BridgeApiClient {
         val body = executeRequest(request)
         json.decodeFromString(ThreadStatsResponse.serializer(), body)
     }
+
+    suspend fun listUploads(
+        baseUrl: String,
+        accessToken: String
+    ): UploadListResponse = withContext(Dispatchers.IO) {
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/uploads"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(UploadListResponse.serializer(), body)
+    }
+
+    suspend fun deleteUpload(
+        baseUrl: String,
+        accessToken: String,
+        filename: String
+    ): UploadDeleteResponse = withContext(Dispatchers.IO) {
+        val encoded = URLEncoder.encode(filename, "UTF-8").replace("+", "%20")
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/uploads/$encoded"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .delete()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(UploadDeleteResponse.serializer(), body)
+    }
+
+    suspend fun cleanupUploads(
+        baseUrl: String,
+        accessToken: String,
+        olderThanDays: Int = 30,
+        dryRun: Boolean = false
+    ): UploadCleanupResponse = withContext(Dispatchers.IO) {
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/uploads/cleanup?older_than_days=$olderThanDays&dry_run=$dryRun"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .post("{}"
+                .toRequestBody(jsonMediaType))
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(UploadCleanupResponse.serializer(), body)
+    }
 }

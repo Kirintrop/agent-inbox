@@ -132,7 +132,11 @@ class MainActivity : ComponentActivity() {
                             },
                             onHealthCheck = { viewModel.loadBridgeHealth() },
                             onRebuildSearchIndex = { viewModel.rebuildSearchIndex() },
-                            onClearSearchRebuildMessage = { viewModel.clearSearchRebuildMessage() }
+                            onClearSearchRebuildMessage = { viewModel.clearSearchRebuildMessage() },
+                            onRefreshUploads = { viewModel.loadUploads() },
+                            onDeleteUpload = { viewModel.deleteUploadedFile(it) },
+                            onCleanupUploads = { viewModel.cleanupOldUploads(it) },
+                            onClearUploadActionMessage = { viewModel.clearUploadActionMessage() }
                         )
                     }
                     else -> {

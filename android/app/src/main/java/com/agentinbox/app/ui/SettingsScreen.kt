@@ -83,7 +83,11 @@ fun SettingsScreen(
     onClearError: () -> Unit,
     onHealthCheck: () -> Unit,
     onRebuildSearchIndex: () -> Unit,
-    onClearSearchRebuildMessage: () -> Unit
+    onClearSearchRebuildMessage: () -> Unit,
+    onRefreshUploads: () -> Unit,
+    onDeleteUpload: (String) -> Unit,
+    onCleanupUploads: (Int) -> Unit,
+    onClearUploadActionMessage: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
@@ -110,6 +114,7 @@ fun SettingsScreen(
 
     LaunchedEffect(Unit) {
         onHealthCheck()
+        onRefreshUploads()
     }
 
     LaunchedEffect(state.searchRebuildResultMessage) {
@@ -117,6 +122,14 @@ fun SettingsScreen(
         if (!msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             onClearSearchRebuildMessage()
+        }
+    }
+
+    LaunchedEffect(state.uploadActionMessage) {
+        val msg = state.uploadActionMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            onClearUploadActionMessage()
         }
     }
 
@@ -428,6 +441,18 @@ fun SettingsScreen(
                 isRebuilding = state.isRebuildingSearchIndex,
                 onRefresh = onHealthCheck,
                 onRebuildIndex = onRebuildSearchIndex
+            )
+            
+            // Section 3.6: Upload Storage
+            SettingsSectionTitle(stringResource(R.string.settings_section_uploads))
+            UploadStorageCard(
+                uploadList = state.uploadList,
+                isLoading = state.isLoadingUploads,
+                isCleaning = state.isCleaningUploads,
+                deletingFilename = state.deletingUploadFilename,
+                onRefresh = onRefreshUploads,
+                onDeleteFile = onDeleteUpload,
+                onCleanupOldFiles = onCleanupUploads
             )
             
             // Section 4: App Info

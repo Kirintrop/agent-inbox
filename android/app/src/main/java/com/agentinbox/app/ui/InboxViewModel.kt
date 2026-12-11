@@ -31,6 +31,7 @@ import android.provider.OpenableColumns
 import com.agentinbox.app.data.ReplyShortcut
 import com.agentinbox.app.data.SavedWorkspace
 import com.agentinbox.app.data.UploadResponse
+import com.agentinbox.app.data.UploadListResponse
 import com.agentinbox.app.data.UserPreferencesPayload
 import com.agentinbox.app.data.WorkspaceBrowseResponse
 import com.agentinbox.app.data.defaultReplyShortcuts
@@ -90,7 +91,12 @@ data class InboxUiState(
     val bridgeHealth: BridgeHealthResponse? = null,
     val isLoadingBridgeHealth: Boolean = false,
     val isRebuildingSearchIndex: Boolean = false,
-    val searchRebuildResultMessage: String? = null
+    val searchRebuildResultMessage: String? = null,
+    val uploadList: UploadListResponse? = null,
+    val isLoadingUploads: Boolean = false,
+    val isCleaningUploads: Boolean = false,
+    val deletingUploadFilename: String? = null,
+    val uploadActionMessage: String? = null
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
         return threadId?.let { draftAttachments[it] }.orEmpty()
@@ -1346,6 +1352,125 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(searchRebuildResultMessage = null) }
     }
 
+    fun loadUploads() {
+        val auth = _uiState.value.auth ?: return
+        if (_uiState.value.isLoadingUploads) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingUploads = true) }
+            runCatching {
+                BridgeApiClient.listUploads(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken
+                )
+            }.onSuccess { res ->
+                _uiState.update {
+                    it.copy(
+                        uploadList = res,
+                        isLoadingUploads = false
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoadingUploads = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun deleteUploadedFile(filename: String) {
+        val auth = _uiState.value.auth ?: return
+        if (_uiState.value.deletingUploadFilename != null || _uiState.value.isCleaningUploads) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    deletingUploadFilename = filename,
+                    uploadActionMessage = null,
+                    errorMessage = null
+                )
+            }
+            runCatching {
+                BridgeApiClient.deleteUpload(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    filename = filename
+                )
+            }.onSuccess { res ->
+                val msg = getApplication<Application>().getString(
+                    R.string.uploads_deleted_toast,
+                    res.filename,
+                    formatByteSize(res.freedBytes)
+                )
+                _uiState.update { state ->
+                    val current = state.uploadList
+                    val updatedList = current?.let { list ->
+                        val remaining = list.items.filterNot { it.filename == filename }
+                        list.copy(
+                            items = remaining,
+                            totalCount = remaining.size,
+                            totalBytes = remaining.sumOf { it.size }
+                        )
+                    }
+                    state.copy(
+                        uploadList = updatedList,
+                        deletingUploadFilename = null,
+                        uploadActionMessage = msg
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(deletingUploadFilename = null) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun cleanupOldUploads(olderThanDays: Int = 30) {
+        val auth = _uiState.value.auth ?: return
+        if (_uiState.value.isCleaningUploads || _uiState.value.deletingUploadFilename != null) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCleaningUploads = true,
+                    uploadActionMessage = null,
+                    errorMessage = null
+                )
+            }
+            runCatching {
+                BridgeApiClient.cleanupUploads(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    olderThanDays = olderThanDays,
+                    dryRun = false
+                )
+            }.onSuccess { res ->
+                val msg = if (res.deletedCount == 0) {
+                    getApplication<Application>().getString(
+                        R.string.uploads_cleanup_none,
+                        res.olderThanDays
+                    )
+                } else {
+                    getApplication<Application>().getString(
+                        R.string.uploads_cleanup_done,
+                        res.deletedCount,
+                        formatByteSize(res.freedBytes)
+                    )
+                }
+                _uiState.update {
+                    it.copy(
+                        isCleaningUploads = false,
+                        uploadActionMessage = msg
+                    )
+                }
+                loadUploads()
+            }.onFailure { err ->
+                _uiState.update { it.copy(isCleaningUploads = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    fun clearUploadActionMessage() {
+        _uiState.update { it.copy(uploadActionMessage = null) }
+    }
+
     fun disconnect() {
         replyPollJob?.cancel()
         viewModelScope.launch {
@@ -1357,7 +1482,9 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     selectedDetail = null,
                     errorMessage = null,
                     bridgeHealth = null,
-                    searchRebuildResultMessage = null
+                    searchRebuildResultMessage = null,
+                    uploadList = null,
+                    uploadActionMessage = null
                 )
             }
         }

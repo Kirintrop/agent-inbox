@@ -129,6 +129,27 @@
     <string name="workspace_alias_hint">e.g. Inbox, Radio</string>
     <string name="workspace_pin_checkbox">Pin this workspace</string>
     <string name="workspace_select_this">Select this folder</string>
+    
+    <!-- Upload storage strings -->
+    <string name="settings_section_uploads">Attachment storage</string>
+    <string name="uploads_loading">Loading uploaded files...</string>
+    <string name="uploads_unavailable">Storage info unavailable</string>
+    <string name="uploads_summary_label">Stored files</string>
+    <string name="uploads_summary_value">%1$d files (%2$s)</string>
+    <string name="uploads_empty">No uploaded attachments</string>
+    <string name="uploads_more_items">+%1$d more files</string>
+    <string name="uploads_refresh">Refresh</string>
+    <string name="uploads_cleanup_30d">Clean &gt;30d</string>
+    <string name="uploads_cleaning">Cleaning...</string>
+    <string name="uploads_delete_cd">Delete attachment</string>
+    <string name="uploads_delete_confirm_title">Delete attachment?</string>
+    <string name="uploads_delete_confirm_message">Delete %1$s (%2$s) from the Bridge server?</string>
+    <string name="uploads_cleanup_confirm_title">Clean old attachments?</string>
+    <string name="uploads_cleanup_confirm_message">Delete all uploaded attachments older than %1$d days from the Bridge server?</string>
+    <string name="uploads_delete_action">Delete</string>
+    <string name="uploads_deleted_toast">Deleted %1$s (freed %2$s)</string>
+    <string name="uploads_cleanup_done">Cleaned %1$d files (freed %2$s)</string>
+    <string name="uploads_cleanup_none">No attachments older than %1$d days</string>
 
     
     <!-- New strings for setup guide -->
