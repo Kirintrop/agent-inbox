@@ -154,6 +154,34 @@ def authenticate_user(authorization: Optional[str] = Header(default=None)):
     return payload
 
 
+def _is_snoozed(snooze_until: Optional[str], now_epoch: Optional[float] = None) -> bool:
+    if not snooze_until or not isinstance(snooze_until, str):
+        return False
+    cleaned = snooze_until.strip()
+    if not cleaned:
+        return False
+    epoch = parse_epoch(cleaned)
+    if epoch <= 0:
+        return False
+    ref_now = now_epoch if now_epoch is not None else time.time()
+    return epoch > ref_now
+
+
+def _validate_snooze_until(snooze_until: Optional[str]) -> None:
+    if snooze_until is None:
+        return
+    cleaned = snooze_until.strip()
+    if not cleaned:
+        return
+    try:
+        datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid snooze_until timestamp; expected ISO-8601 format",
+        )
+
+
 def apply_state_override(thread: ThreadSummary, state: Optional[dict]) -> ThreadSummary:
     updates = {}
     if state:
@@ -167,6 +195,9 @@ def apply_state_override(thread: ThreadSummary, state: Optional[dict]) -> Thread
         note = state.get("note")
         if isinstance(note, str) and note.strip():
             updates["note"] = note.strip()
+        snooze_until = state.get("snooze_until")
+        if isinstance(snooze_until, str) and snooze_until.strip() and _is_snoozed(snooze_until):
+            updates["snooze_until"] = snooze_until.strip()
     if ReplyDispatcher.is_running(thread.id):
         updates["status"] = "running"
     return thread.model_copy(update=updates) if updates else thread
@@ -545,6 +576,8 @@ def list_threads(
     starred_only: bool = False,
     running_only: bool = False,
     include_archived: bool = False,
+    snoozed_only: bool = False,
+    include_snoozed: bool = True,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     _auth=Depends(authenticate_user),
@@ -584,6 +617,10 @@ def list_threads(
         threads = [t for t in threads if t.status == "running"]
     if not include_archived:
         threads = [t for t in threads if not t.archived]
+    if snoozed_only:
+        threads = [t for t in threads if _is_snoozed(t.snooze_until)]
+    elif not include_snoozed:
+        threads = [t for t in threads if not _is_snoozed(t.snooze_until)]
 
     threads.sort(key=lambda t: (1 if t.pinned else 0, parse_epoch(t.updated_at)), reverse=True)
     total = len(threads)
@@ -775,6 +812,7 @@ def update_thread_state(
     patch: ThreadStatePatch,
     _auth=Depends(authenticate_user),
 ):
+    _validate_snooze_until(patch.snooze_until)
     summary = _find_thread(thread_id)
     if not summary:
         raise HTTPException(status_code=404, detail="Thread not found")
@@ -1023,6 +1061,7 @@ def bulk_update_thread_state(
     req: BulkThreadStateRequest,
     _auth=Depends(authenticate_user),
 ):
+    _validate_snooze_until(req.patch.snooze_until)
     store = get_state_store()
     updated_ids: list[str] = []
     not_found_ids: list[str] = []
@@ -1094,6 +1133,7 @@ def get_thread_stats(_auth=Depends(authenticate_user)):
     pinned = 0
     starred = 0
     running = 0
+    snoozed = 0
     by_agent: dict[str, int] = {}
 
     for raw in raw_threads:
@@ -1112,6 +1152,8 @@ def get_thread_stats(_auth=Depends(authenticate_user)):
                 starred += 1
             if t.status == "running":
                 running += 1
+            if _is_snoozed(t.snooze_until):
+                snoozed += 1
 
     return ThreadStatsResponse(
         total=total,
@@ -1121,6 +1163,7 @@ def get_thread_stats(_auth=Depends(authenticate_user)):
         pinned=pinned,
         starred=starred,
         running=running,
+        snoozed=snoozed,
         by_agent=by_agent,
     )
 

@@ -20,6 +20,7 @@ class ThreadSummary(BaseModel):
     pinned: bool = False
     custom_title: Optional[str] = None
     note: Optional[str] = None
+    snooze_until: Optional[str] = None
 
 class ThreadMessage(BaseModel):
     id: str
@@ -68,6 +69,7 @@ class ThreadStatePatch(BaseModel):
     pinned: Optional[bool] = None
     custom_title: Optional[str] = None
     note: Optional[str] = None
+    snooze_until: Optional[str] = None
 
 
 class BulkThreadStateRequest(BaseModel):
@@ -232,6 +234,7 @@ class ThreadStatsResponse(BaseModel):
     pinned: int
     starred: int
     running: int
+    snoozed: int = 0
     by_agent: dict[str, int]
 
 

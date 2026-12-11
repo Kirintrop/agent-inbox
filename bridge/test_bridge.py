@@ -905,3 +905,79 @@ def test_devices_list_revoke_and_legacy_jwt_compat(client):
     )
     legacy_res = client.get("/api/v1/devices", headers={"Authorization": f"Bearer {legacy_token}"})
     assert legacy_res.status_code == 200
+
+def test_thread_snooze_until_filter_expiry_and_stats(client):
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Invalid ISO-8601 timestamp is rejected with 422
+    bad_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"snooze_until": "not-a-timestamp"},
+        headers=headers,
+    )
+    assert bad_res.status_code == 422
+
+    # Set future snooze_until
+    future_iso = "2099-01-01T00:00:00+00:00"
+    snooze_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"snooze_until": f"  {future_iso}  "},
+        headers=headers,
+    )
+    assert snooze_res.status_code == 200
+    assert snooze_res.json()["snooze_until"] == future_iso
+
+    # Returned in thread detail
+    detail_res = client.get("/api/v1/threads/hermes:h1", headers=headers)
+    assert detail_res.status_code == 200
+    assert detail_res.json()["snooze_until"] == future_iso
+
+    # snoozed_only=true returns only snoozed thread
+    snoozed_list = client.get("/api/v1/threads?snoozed_only=true", headers=headers).json()
+    assert [item["id"] for item in snoozed_list["items"]] == ["hermes:h1"]
+
+    # include_snoozed=false excludes snoozed thread
+    unsnoozed_list = client.get("/api/v1/threads?include_snoozed=false", headers=headers).json()
+    assert "hermes:h1" not in [item["id"] for item in unsnoozed_list["items"]]
+
+    # Stats count includes snoozed=1
+    stats = client.get("/api/v1/stats", headers=headers).json()
+    assert stats["snoozed"] == 1
+
+    # Patching another field preserves snooze_until
+    star_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"starred": True},
+        headers=headers,
+    )
+    assert star_res.status_code == 200
+    assert star_res.json()["starred"] is True
+    assert star_res.json()["snooze_until"] == future_iso
+
+    # Expired (past) snooze_until automatically resurfaces as None
+    past_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"snooze_until": "2020-01-01T00:00:00+00:00"},
+        headers=headers,
+    )
+    assert past_res.status_code == 200
+    assert past_res.json()["snooze_until"] is None
+    assert client.get("/api/v1/threads?snoozed_only=true", headers=headers).json()["total"] == 0
+    assert client.get("/api/v1/stats", headers=headers).json()["snoozed"] == 0
+
+    # Set again and clear explicitly with empty string
+    client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"snooze_until": future_iso},
+        headers=headers,
+    )
+    clear_res = client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"snooze_until": "   "},
+        headers=headers,
+    )
+    assert clear_res.status_code == 200
+    assert clear_res.json()["snooze_until"] is None
+    assert client.get("/api/v1/threads/hermes:h1", headers=headers).json()["snooze_until"] is None
