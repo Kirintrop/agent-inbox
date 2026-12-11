@@ -58,6 +58,10 @@ from .models import (
     DeviceInfo,
     DeviceListResponse,
     DeviceRevokeResponse,
+    StateBackupImportRequest,
+    StateBackupImportResponse,
+    StateBackupPayload,
+    ThreadStateBackupItem,
 )
 from .detector import detect_agents, get_enabled_agents
 from .search_index import get_agy_search_index, normalize_text, parse_query_terms, search_threads
@@ -1235,6 +1239,37 @@ def get_thread_stats(_auth=Depends(authenticate_user)):
         snoozed=snoozed,
         by_agent=by_agent,
     )
+
+
+@app.get("/api/v1/backup/export", response_model=StateBackupPayload)
+def export_state_backup(_auth=Depends(authenticate_user)):
+    data = get_state_store().export_state_backup()
+    prefs = UserPreferences.model_validate(data["preferences"]) if data.get("preferences") else None
+    thread_states = {
+        tid: ThreadStateBackupItem.model_validate(state)
+        for tid, state in data.get("thread_states", {}).items()
+    }
+    return StateBackupPayload(
+        version=data.get("version", 1),
+        exported_at=data.get("exported_at"),
+        preferences=prefs,
+        thread_states=thread_states,
+    )
+
+
+@app.post("/api/v1/backup/import", response_model=StateBackupImportResponse)
+def import_state_backup(
+    req: StateBackupImportRequest,
+    _auth=Depends(authenticate_user),
+):
+    for item in req.thread_states.values():
+        _validate_snooze_until(item.snooze_until)
+    result = get_state_store().import_state_backup(
+        thread_states={tid: item.model_dump() for tid, item in req.thread_states.items()},
+        preferences=req.preferences.model_dump() if req.preferences is not None else None,
+        mode=req.mode,
+    )
+    return StateBackupImportResponse(**result)
 
 
 @app.get("/api/v1/devices", response_model=DeviceListResponse)

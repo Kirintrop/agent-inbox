@@ -395,6 +395,129 @@ class StateStore:
                     updated += 1
         return updated
 
+    def export_state_backup(self) -> dict:
+        all_states = self.get_all_thread_states()
+        thread_states: dict[str, dict] = {}
+        for thread_id, state in all_states.items():
+            thread_states[thread_id] = {
+                "unread": state.get("unread"),
+                "starred": state.get("starred"),
+                "archived": state.get("archived"),
+                "labels": state.get("labels"),
+                "pinned": state.get("pinned"),
+                "custom_title": state.get("custom_title"),
+                "note": state.get("note"),
+                "snooze_until": state.get("snooze_until"),
+            }
+        return {
+            "version": 1,
+            "exported_at": datetime.now(timezone.utc).isoformat(),
+            "preferences": self.get_preferences(),
+            "thread_states": thread_states,
+        }
+
+    def import_state_backup(
+        self,
+        thread_states: dict[str, dict],
+        preferences: dict | None = None,
+        mode: str = "merge",
+    ) -> dict:
+        now = time.time()
+        restored_thread_states = 0
+        with sqlite3.connect(self.db_path) as conn:
+            if mode == "replace":
+                conn.execute("DELETE FROM thread_states")
+            for raw_tid, item in thread_states.items():
+                tid = raw_tid.strip() if isinstance(raw_tid, str) else ""
+                if not tid or not isinstance(item, dict):
+                    continue
+                existing = {}
+                if mode == "merge":
+                    row = conn.execute(
+                        "SELECT unread, starred, archived, labels_json, pinned, custom_title, note, snooze_until FROM thread_states WHERE thread_id = ?",
+                        (tid,),
+                    ).fetchone()
+                    if row:
+                        ex_unread, ex_starred, ex_archived, ex_labels_json, ex_pinned, ex_custom_title, ex_note, ex_snooze_until = row
+                        existing = {
+                            "unread": bool(ex_unread) if ex_unread is not None else None,
+                            "starred": bool(ex_starred) if ex_starred is not None else None,
+                            "archived": bool(ex_archived) if ex_archived is not None else None,
+                            "labels": json.loads(ex_labels_json) if ex_labels_json else None,
+                            "pinned": bool(ex_pinned) if ex_pinned is not None else None,
+                            "custom_title": ex_custom_title,
+                            "note": ex_note,
+                            "snooze_until": ex_snooze_until,
+                        }
+
+                raw_labels = item.get("labels")
+                if raw_labels is not None and isinstance(raw_labels, list):
+                    cleaned_labels: list[str] = []
+                    seen_labels: set[str] = set()
+                    for lbl in raw_labels:
+                        cleaned = lbl.strip() if isinstance(lbl, str) else ""
+                        if cleaned and cleaned not in seen_labels:
+                            seen_labels.add(cleaned)
+                            cleaned_labels.append(cleaned)
+                    new_labels = cleaned_labels
+                else:
+                    new_labels = existing.get("labels") if mode == "merge" else None
+
+                new_unread = item.get("unread") if item.get("unread") is not None else (existing.get("unread") if mode == "merge" else None)
+                new_starred = item.get("starred") if item.get("starred") is not None else (existing.get("starred") if mode == "merge" else None)
+                new_archived = item.get("archived") if item.get("archived") is not None else (existing.get("archived") if mode == "merge" else None)
+                new_pinned = item.get("pinned") if item.get("pinned") is not None else (existing.get("pinned") if mode == "merge" else None)
+
+                if item.get("custom_title") is not None:
+                    ct = item["custom_title"].strip()
+                    new_custom_title = ct if ct else None
+                else:
+                    new_custom_title = existing.get("custom_title") if mode == "merge" else None
+
+                if item.get("note") is not None:
+                    nt = item["note"].strip()
+                    new_note = nt if nt else None
+                else:
+                    new_note = existing.get("note") if mode == "merge" else None
+
+                if item.get("snooze_until") is not None:
+                    sn = item["snooze_until"].strip()
+                    new_snooze_until = sn if sn else None
+                else:
+                    new_snooze_until = existing.get("snooze_until") if mode == "merge" else None
+
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO thread_states
+                    (thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        tid,
+                        new_unread,
+                        new_starred,
+                        new_archived,
+                        json.dumps(new_labels) if new_labels is not None else None,
+                        now,
+                        new_pinned,
+                        new_custom_title,
+                        new_note,
+                        new_snooze_until,
+                    ),
+                )
+                restored_thread_states += 1
+
+        restored_preferences = False
+        if preferences is not None:
+            self.save_preferences(preferences)
+            restored_preferences = True
+
+        return {
+            "mode": mode,
+            "restored_thread_states": restored_thread_states,
+            "restored_preferences": restored_preferences,
+        }
+
     def delete_label(self, name: str) -> int:
         target = name.strip()
         if not target:

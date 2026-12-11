@@ -303,3 +303,33 @@ class UploadCleanupResponse(BaseModel):
     deleted_files: list[str]
     deleted_count: int
     freed_bytes: int
+
+
+class ThreadStateBackupItem(BaseModel):
+    unread: Optional[bool] = None
+    starred: Optional[bool] = None
+    archived: Optional[bool] = None
+    labels: Optional[list[str]] = None
+    pinned: Optional[bool] = None
+    custom_title: Optional[str] = None
+    note: Optional[str] = None
+    snooze_until: Optional[str] = None
+
+
+class StateBackupPayload(BaseModel):
+    version: int = 1
+    exported_at: Optional[str] = None
+    preferences: Optional[UserPreferences] = None
+    thread_states: dict[str, ThreadStateBackupItem] = {}
+
+
+class StateBackupImportRequest(BaseModel):
+    mode: Literal["merge", "replace"] = "merge"
+    preferences: Optional[UserPreferences] = None
+    thread_states: dict[str, ThreadStateBackupItem] = {}
+
+
+class StateBackupImportResponse(BaseModel):
+    mode: Literal["merge", "replace"]
+    restored_thread_states: int
+    restored_preferences: bool
