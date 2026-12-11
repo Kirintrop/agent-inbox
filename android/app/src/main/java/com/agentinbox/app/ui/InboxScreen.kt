@@ -71,7 +71,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.StickyNote2
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Unarchive
@@ -1176,7 +1176,7 @@ private fun ThreadDetailPane(
                     enabled = !detail.id.startsWith("pending-new-")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.StickyNote2,
+                        imageVector = Icons.AutoMirrored.Filled.StickyNote2,
                         contentDescription = stringResource(R.string.thread_note),
                         tint = if (!detail.note.isNullOrBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
