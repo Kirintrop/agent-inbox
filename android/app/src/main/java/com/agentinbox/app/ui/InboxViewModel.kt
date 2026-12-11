@@ -115,7 +115,10 @@ data class InboxUiState(
     val availableLabels: List<LabelStat> = emptyList(),
     val selectedLabel: String? = null,
     val selectedWorkspace: String? = null,
-    val selectedAgent: String? = null
+    val selectedAgent: String? = null,
+    val hasOlderMessages: Boolean = false,
+    val isLoadingOlderMessages: Boolean = false,
+    val totalMessageCount: Int = 0
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
         return threadId?.let { draftAttachments[it] }.orEmpty()
@@ -384,7 +387,15 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }.onSuccess { detail ->
                 if (_uiState.value.selectedThreadId == threadId) {
-                    _uiState.update { it.copy(selectedDetail = detail, isLoadingDetail = false) }
+                    _uiState.update {
+                        it.copy(
+                            selectedDetail = detail,
+                            isLoadingDetail = false,
+                            hasOlderMessages = false,
+                            isLoadingOlderMessages = false,
+                            totalMessageCount = detail.messages.size
+                        )
+                    }
                 }
             }.onFailure { err ->
                 if (!silent) {
@@ -561,12 +572,58 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     fun selectThread(threadId: String?) {
         replyPollJob?.cancel()
         if (threadId == null) {
-            _uiState.update { it.copy(selectedThreadId = null, selectedDetail = null) }
+            _uiState.update {
+                it.copy(
+                    selectedThreadId = null,
+                    selectedDetail = null,
+                    hasOlderMessages = false,
+                    isLoadingOlderMessages = false,
+                    totalMessageCount = 0
+                )
+            }
             return
         }
         val auth = _uiState.value.auth ?: return
-        _uiState.update { it.copy(selectedThreadId = threadId, isLoadingDetail = true) }
+        val existingSummary = _uiState.value.threads.find { it.id == threadId }
+            ?: _uiState.value.searchResults?.find { it.id == threadId }
+        _uiState.update {
+            it.copy(
+                selectedThreadId = threadId,
+                isLoadingDetail = true,
+                hasOlderMessages = false,
+                isLoadingOlderMessages = false,
+                totalMessageCount = 0
+            )
+        }
         viewModelScope.launch {
+            if (existingSummary != null && existingSummary.messageCount > MESSAGE_PAGE_SIZE) {
+                val pageResult = runCatching {
+                    BridgeApiClient.getThreadMessages(
+                        baseUrl = auth.baseUrl,
+                        accessToken = auth.accessToken,
+                        threadId = threadId,
+                        limit = MESSAGE_PAGE_SIZE,
+                        offset = 0,
+                        order = "desc"
+                    )
+                }.getOrNull()
+                if (pageResult != null) {
+                    val detail = existingSummary.toThreadDetail(pageResult.items.asReversed())
+                    _uiState.update {
+                        it.copy(
+                            selectedDetail = detail,
+                            isLoadingDetail = false,
+                            hasOlderMessages = pageResult.hasMore,
+                            isLoadingOlderMessages = false,
+                            totalMessageCount = pageResult.total
+                        )
+                    }
+                    if (detail.unread) {
+                        applyStatePatch(threadId, ThreadStatePatch(unread = false))
+                    }
+                    return@launch
+                }
+            }
             runCatching {
                 BridgeApiClient.getThreadDetail(
                     baseUrl = auth.baseUrl,
@@ -574,12 +631,60 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     threadId = threadId
                 )
             }.onSuccess { detail ->
-                _uiState.update { it.copy(selectedDetail = detail, isLoadingDetail = false) }
+                _uiState.update {
+                    it.copy(
+                        selectedDetail = detail,
+                        isLoadingDetail = false,
+                        hasOlderMessages = false,
+                        isLoadingOlderMessages = false,
+                        totalMessageCount = detail.messages.size
+                    )
+                }
                 if (detail.unread) {
                     applyStatePatch(threadId, ThreadStatePatch(unread = false))
                 }
             }.onFailure { err ->
                 handleApiError(err, stopDetailLoading = true)
+            }
+        }
+    }
+
+    fun loadOlderMessages() {
+        val state = _uiState.value
+        val auth = state.auth ?: return
+        val detail = state.selectedDetail ?: return
+        if (state.isLoadingOlderMessages || !state.hasOlderMessages) return
+        val threadId = detail.id
+        val currentOffset = detail.messages.size
+        _uiState.update { it.copy(isLoadingOlderMessages = true) }
+        viewModelScope.launch {
+            runCatching {
+                BridgeApiClient.getThreadMessages(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId,
+                    limit = MESSAGE_PAGE_SIZE,
+                    offset = currentOffset,
+                    order = "desc"
+                )
+            }.onSuccess { resp ->
+                _uiState.update { current ->
+                    val curDetail = current.selectedDetail
+                    if (curDetail == null || curDetail.id != threadId) {
+                        current.copy(isLoadingOlderMessages = false)
+                    } else {
+                        val merged = mergeOlderMessages(curDetail.messages, resp.items)
+                        current.copy(
+                            selectedDetail = curDetail.copy(messages = merged),
+                            hasOlderMessages = resp.hasMore,
+                            totalMessageCount = resp.total,
+                            isLoadingOlderMessages = false
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoadingOlderMessages = false) }
+                handleApiError(err)
             }
         }
     }
@@ -1021,7 +1126,11 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                         } else {
                             fetched.messages
                         }
-                        state.copy(selectedDetail = fetched.copy(messages = mergedMessages))
+                        state.copy(
+                            selectedDetail = fetched.copy(messages = mergedMessages),
+                            hasOlderMessages = if (keepOptimistic) state.hasOlderMessages else false,
+                            totalMessageCount = if (keepOptimistic) state.totalMessageCount else mergedMessages.size
+                        )
                     }
                 }
                 if (fetched.status != "running" && fetched.messages.size > initialMessageCount) {
@@ -1789,7 +1898,10 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     availableLabels = emptyList(),
                     selectedLabel = null,
                     selectedWorkspace = null,
-                    selectedAgent = null
+                    selectedAgent = null,
+                    hasOlderMessages = false,
+                    isLoadingOlderMessages = false,
+                    totalMessageCount = 0
                 )
             }
         }

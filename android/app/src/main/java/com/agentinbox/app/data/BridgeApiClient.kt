@@ -159,6 +159,35 @@ object BridgeApiClient {
         json.decodeFromString(ThreadDetail.serializer(), body)
     }
 
+    suspend fun getThreadMessages(
+        baseUrl: String,
+        accessToken: String,
+        threadId: String,
+        limit: Int = 50,
+        offset: Int = 0,
+        includeThinking: Boolean = true,
+        includeTools: Boolean = true,
+        order: String = "desc"
+    ): ThreadMessagesResponse = withContext(Dispatchers.IO) {
+        val encodedId = URLEncoder.encode(threadId, "UTF-8")
+        val base = "${normalizeBaseUrl(baseUrl)}/api/v1/threads/$encodedId/messages".toHttpUrlOrNull()
+            ?: throw ApiException(0, "Invalid base URL: $baseUrl")
+        val url = base.newBuilder()
+            .addQueryParameter("limit", limit.toString())
+            .addQueryParameter("offset", offset.toString())
+            .addQueryParameter("include_thinking", includeThinking.toString())
+            .addQueryParameter("include_tools", includeTools.toString())
+            .addQueryParameter("order", order)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(ThreadMessagesResponse.serializer(), body)
+    }
+
     suspend fun exportThreadMarkdown(
         baseUrl: String,
         accessToken: String,

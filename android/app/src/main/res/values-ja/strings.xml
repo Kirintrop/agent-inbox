@@ -263,4 +263,7 @@
     <string name="snooze_tomorrow">明日の朝 9:00</string>
     <string name="snooze_next_week">来週の朝 9:00</string>
     <string name="snooze_clear">スヌーズ解除</string>
+    <string name="load_older_messages">古いメッセージを読み込む</string>
+    <string name="load_older_messages_with_count">古いメッセージを読み込む（残り%1$d件）</string>
+    <string name="loading_older_messages">古いメッセージを読み込み中…</string>
 </resources>

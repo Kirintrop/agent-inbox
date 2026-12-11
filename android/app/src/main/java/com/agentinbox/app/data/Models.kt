@@ -70,6 +70,19 @@ data class ThreadDetail(
 )
 
 @Serializable
+@SerialName("ThreadMessagesResponse")
+data class ThreadMessagesResponse(
+    @SerialName("thread_id")
+    val threadId: String,
+    val items: List<ThreadMessage> = emptyList(),
+    val total: Int = 0,
+    val limit: Int = 50,
+    val offset: Int = 0,
+    @SerialName("has_more")
+    val hasMore: Boolean = false
+)
+
+@Serializable
 @SerialName("ThreadExportResponse")
 data class ThreadExportResponse(
     @SerialName("thread_id")

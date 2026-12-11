@@ -211,6 +211,7 @@ class MainActivity : ComponentActivity() {
                             onCancelRun = { viewModel.cancelActiveRun() },
                             onRewindMessage = { msgId, inclusive -> viewModel.rewindToMessage(msgId, inclusive) },
                             onReloadThread = { viewModel.refreshThreads() },
+                            onLoadOlderMessages = { viewModel.loadOlderMessages() },
                             onLoadModels = { viewModel.loadModels(it) },
                             onOpenNewSession = { viewModel.openNewSession() },
                             onCreateSession = { agent, prompt, ws, model, ctxLen, reasoning, clearDraft ->

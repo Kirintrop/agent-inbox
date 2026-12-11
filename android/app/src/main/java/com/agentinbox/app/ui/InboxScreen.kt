@@ -196,6 +196,7 @@ fun InboxScreen(
     onCancelRun: () -> Unit,
     onRewindMessage: (messageId: String, inclusive: Boolean) -> Unit,
     onReloadThread: () -> Unit,
+    onLoadOlderMessages: () -> Unit = {},
     onLoadModels: (String) -> Unit,
     onOpenNewSession: () -> Unit,
     onCreateSession: (agent: String, prompt: String, workspace: String?, model: String?, contextLength: Int?, reasoningEffort: String?, clearDraft: Boolean) -> Unit,
@@ -428,6 +429,10 @@ fun InboxScreen(
                                 onCancelRun = onCancelRun,
                                 onRewindMessage = onRewindMessage,
                                 onReload = onReloadThread,
+                                hasOlderMessages = state.hasOlderMessages,
+                                isLoadingOlderMessages = state.isLoadingOlderMessages,
+                                totalMessageCount = state.totalMessageCount,
+                                onLoadOlderMessages = onLoadOlderMessages,
                                 onNewSession = onOpenNewSession,
                                 shortcuts = state.settings.shortcuts,
                                 shortcutsPerRow = state.settings.shortcutsPerRow,
@@ -508,6 +513,10 @@ fun InboxScreen(
                             onCancelRun = onCancelRun,
                             onRewindMessage = onRewindMessage,
                             onReload = onReloadThread,
+                            hasOlderMessages = state.hasOlderMessages,
+                            isLoadingOlderMessages = state.isLoadingOlderMessages,
+                            totalMessageCount = state.totalMessageCount,
+                            onLoadOlderMessages = onLoadOlderMessages,
                             onNewSession = onOpenNewSession,
                             shortcuts = state.settings.shortcuts,
                             shortcutsPerRow = state.settings.shortcutsPerRow,
@@ -1012,6 +1021,10 @@ private fun ThreadDetailPane(
     onCancelRun: () -> Unit,
     onRewindMessage: (messageId: String, inclusive: Boolean) -> Unit,
     onReload: () -> Unit,
+    hasOlderMessages: Boolean = false,
+    isLoadingOlderMessages: Boolean = false,
+    totalMessageCount: Int = 0,
+    onLoadOlderMessages: () -> Unit = {},
     onNewSession: () -> Unit,
     shortcuts: List<ReplyShortcut>,
     shortcutsPerRow: Int,
@@ -1418,7 +1431,8 @@ private fun ThreadDetailPane(
         val listState = rememberLazyListState()
         val detailScope = rememberCoroutineScope()
         val isRunning = detail.status == "running"
-        val totalItems = displayedMessages.size + if (isRunning) 1 else 0
+        val headerOffset = if (hasOlderMessages) 1 else 0
+        val totalItems = headerOffset + displayedMessages.size + if (isRunning) 1 else 0
         val density = LocalDensity.current
         val imeBottom = WindowInsets.ime.getBottom(density)
         val isAtBottom by remember(totalItems) {
@@ -1431,10 +1445,12 @@ private fun ThreadDetailPane(
         }
         var pendingNewMessages by remember(detail.id) { mutableStateOf(0) }
         var lastSeenMessageCount by remember(detail.id) { mutableStateOf(displayedMessages.size) }
+        var lastNewestMessageId by remember(detail.id) { mutableStateOf(displayedMessages.lastOrNull()?.id) }
 
         LaunchedEffect(detail.id) {
             pendingNewMessages = 0
             lastSeenMessageCount = displayedMessages.size
+            lastNewestMessageId = displayedMessages.lastOrNull()?.id
             if (totalItems > 0 && currentMatchedMessageIndex == null) {
                 listState.scrollToItem(totalItems - 1)
             }
@@ -1446,12 +1462,14 @@ private fun ThreadDetailPane(
         }
         LaunchedEffect(detail.id, totalItems, imeBottom) {
             val currentCount = displayedMessages.size
+            val newestId = displayedMessages.lastOrNull()?.id
+            val appendedAtBottom = newestId != null && newestId != lastNewestMessageId
             if (isAtBottom || imeBottom > 0) {
                 pendingNewMessages = 0
                 if (totalItems > 0 && currentMatchedMessageIndex == null) {
                     listState.scrollToItem(totalItems - 1)
                 }
-            } else if (currentCount > lastSeenMessageCount) {
+            } else if (currentCount > lastSeenMessageCount && appendedAtBottom) {
                 pendingNewMessages = computeNewMessagesWhileScrolledUp(
                     previousCount = lastSeenMessageCount,
                     currentCount = currentCount,
@@ -1460,11 +1478,12 @@ private fun ThreadDetailPane(
                 )
             }
             lastSeenMessageCount = currentCount
+            lastNewestMessageId = newestId
         }
-        LaunchedEffect(detail.id, matchedIndices, safeMatchPos) {
+        LaunchedEffect(detail.id, matchedIndices, safeMatchPos, headerOffset) {
             val targetIdx = matchedIndices.getOrNull(safeMatchPos)
             if (targetIdx != null && targetIdx in displayedMessages.indices) {
-                listState.animateScrollToItem(targetIdx)
+                listState.animateScrollToItem(headerOffset + targetIdx)
             }
         }
 
@@ -1512,6 +1531,18 @@ private fun ThreadDetailPane(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (hasOlderMessages) {
+                    item(key = "load-older-messages") {
+                        LoadOlderMessagesBanner(
+                            remainingCount = remainingOlderMessageCount(
+                                loadedCount = detail.messages.size,
+                                totalCount = totalMessageCount
+                            ),
+                            isLoading = isLoadingOlderMessages,
+                            onLoadOlder = onLoadOlderMessages
+                        )
+                    }
+                }
                 itemsIndexed(displayedMessages, key = { _, msg -> msg.id }) { idx, msg ->
                     MessageItem(
                         message = msg,
