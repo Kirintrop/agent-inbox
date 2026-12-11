@@ -1000,6 +1000,7 @@ private fun ThreadListRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            ThreadRowMetaBadges(thread = thread)
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
