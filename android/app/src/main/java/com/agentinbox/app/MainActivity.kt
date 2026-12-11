@@ -28,6 +28,7 @@ import com.agentinbox.app.ui.InboxViewModel
 import com.agentinbox.app.ui.NEW_SESSION_THREAD_ID
 import com.agentinbox.app.ui.PairingScreen
 import com.agentinbox.app.ui.SettingsScreen
+import com.agentinbox.app.ui.ShareTargetDialog
 
 class MainActivity : ComponentActivity() {
     private val viewModel: InboxViewModel by viewModels()
@@ -92,7 +93,7 @@ class MainActivity : ComponentActivity() {
                             onManualConnect = { url, token -> viewModel.pairManual(url, token) }
                         )
                     }
-                    showSettings -> {
+                    showSettings && state.pendingShare == null -> {
                         SettingsScreen(
                             state = state,
                             onBack = { showSettings = false },
@@ -141,6 +142,19 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     else -> {
+                        state.pendingShare?.let { share ->
+                            ShareTargetDialog(
+                                share = share,
+                                threads = state.threads,
+                                onSelectNewSession = {
+                                    viewModel.applyPendingShareToThread(NEW_SESSION_THREAD_ID)
+                                },
+                                onSelectThread = { targetId ->
+                                    viewModel.applyPendingShareToThread(targetId)
+                                },
+                                onDismiss = { viewModel.dismissPendingShare() }
+                            )
+                        }
                         InboxScreen(
                             state = state,
                             onRefresh = { viewModel.refreshThreads() },
@@ -237,21 +251,7 @@ class MainActivity : ComponentActivity() {
             viewModel.selectThread(threadId)
         }
         val incoming = extractIncomingShare(intent) ?: return
-        val currentSelected = viewModel.uiState.value.selectedThreadId
-        val targetThreadId = if (!currentSelected.isNullOrBlank() && !currentSelected.startsWith("pending-new-")) {
-            currentSelected
-        } else {
-            viewModel.selectThread(NEW_SESSION_THREAD_ID)
-            NEW_SESSION_THREAD_ID
-        }
-        if (!incoming.text.isNullOrBlank()) {
-            val existing = viewModel.uiState.value.drafts[targetThreadId].orEmpty()
-            val merged = mergeSharedDraft(existing, incoming.text)
-            viewModel.updateDraft(targetThreadId, merged)
-        }
-        if (incoming.imageUri != null) {
-            viewModel.uploadAttachment(incoming.imageUri)
-        }
+        viewModel.enqueueIncomingShare(incoming)
         intent?.action = null
     }
 }

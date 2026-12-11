@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.agentinbox.app.BuildConfig
 import com.agentinbox.app.R
+import com.agentinbox.app.IncomingShare
+import com.agentinbox.app.mergeSharedDraft
 import com.agentinbox.app.data.AppSettings
 import com.agentinbox.app.data.AppStore
 import com.agentinbox.app.data.addSearchHistoryEntry
@@ -96,7 +98,8 @@ data class InboxUiState(
     val isLoadingUploads: Boolean = false,
     val isCleaningUploads: Boolean = false,
     val deletingUploadFilename: String? = null,
-    val uploadActionMessage: String? = null
+    val uploadActionMessage: String? = null,
+    val pendingShare: IncomingShare? = null
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
         return threadId?.let { draftAttachments[it] }.orEmpty()
@@ -748,6 +751,82 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     fun clearAttachments() {
         val threadId = _uiState.value.selectedThreadId ?: return
         _uiState.update { it.copy(draftAttachments = it.draftAttachments - threadId) }
+    }
+
+    fun enqueueIncomingShare(share: IncomingShare) {
+        if (!share.hasContent) return
+        _uiState.update { it.copy(pendingShare = share) }
+    }
+
+    fun dismissPendingShare() {
+        _uiState.update { it.copy(pendingShare = null) }
+    }
+
+    fun applyPendingShareToThread(targetThreadId: String) {
+        val share = _uiState.value.pendingShare ?: return
+        _uiState.update { it.copy(pendingShare = null) }
+        if (targetThreadId == NEW_SESSION_THREAD_ID) {
+            openNewSession()
+        } else {
+            selectThread(targetThreadId)
+        }
+        val sharedText = share.text
+        if (!sharedText.isNullOrBlank()) {
+            val existing = _uiState.value.drafts[targetThreadId].orEmpty()
+            val merged = mergeSharedDraft(existing, sharedText)
+            updateDraft(targetThreadId, merged)
+        }
+        if (share.imageUris.isNotEmpty()) {
+            uploadAttachmentsForThread(targetThreadId, share.imageUris)
+        }
+    }
+
+    private fun uploadAttachmentsForThread(threadId: String, uris: List<Uri>) {
+        val auth = _uiState.value.auth ?: return
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUploadingAttachment = true, errorMessage = null) }
+            try {
+                val resolver = getApplication<Application>().contentResolver
+                for (uri in uris) {
+                    val mime = resolver.getType(uri) ?: "application/octet-stream"
+                    var filename = "upload.bin"
+                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0) {
+                                val name = cursor.getString(idx)
+                                if (!name.isNullOrBlank()) filename = name
+                            }
+                        }
+                    }
+                    val bytes = withContext(Dispatchers.IO) {
+                        resolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: throw IllegalStateException("Cannot read selected file")
+                    }
+                    if (bytes.size > 20 * 1024 * 1024) {
+                        throw IllegalArgumentException("File exceeds 20MB limit")
+                    }
+                    val uploaded = BridgeApiClient.uploadFile(
+                        baseUrl = auth.baseUrl,
+                        accessToken = auth.accessToken,
+                        filename = filename,
+                        mimeType = mime,
+                        bytes = bytes
+                    )
+                    _uiState.update { state ->
+                        val current = state.draftAttachments[threadId].orEmpty()
+                        state.copy(
+                            draftAttachments = state.draftAttachments + (threadId to (current + uploaded))
+                        )
+                    }
+                }
+                _uiState.update { it.copy(isUploadingAttachment = false) }
+            } catch (err: Throwable) {
+                _uiState.update { it.copy(isUploadingAttachment = false) }
+                handleApiError(err)
+            }
+        }
     }
 
     fun cancelActiveRun() {
@@ -1484,7 +1563,8 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     bridgeHealth = null,
                     searchRebuildResultMessage = null,
                     uploadList = null,
-                    uploadActionMessage = null
+                    uploadActionMessage = null,
+                    pendingShare = null
                 )
             }
         }

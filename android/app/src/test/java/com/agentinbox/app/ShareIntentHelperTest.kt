@@ -21,4 +21,12 @@ class ShareIntentHelperTest {
         assertEquals("Existing\n\nShared note", mergeSharedDraft("Existing  ", "Shared note"))
         assertEquals("Existing", mergeSharedDraft("Existing", "   "))
     }
+
+    @Test
+    fun buildSharePreviewSummary_normalizesWhitespaceAndTruncates() {
+        assertEquals("", buildSharePreviewSummary(null))
+        assertEquals("", buildSharePreviewSummary("   \n\t  "))
+        assertEquals("Hello world", buildSharePreviewSummary("  Hello\n   world  ", maxLength = 50))
+        assertEquals("abcdefghi…", buildSharePreviewSummary("abcdefghijklmno", maxLength = 10))
+    }
 }

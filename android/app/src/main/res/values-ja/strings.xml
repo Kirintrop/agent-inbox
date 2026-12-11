@@ -215,4 +215,9 @@
     <string name="recent_searches">履歴</string>
     <string name="clear_search_history">クリア</string>
     <string name="remove_search_history_item">検索履歴から削除</string>
+    <string name="share_target_title">共有データの送信先</string>
+    <string name="share_target_images_count">画像 %1$d枚を添付</string>
+    <string name="share_target_new_session">新規セッションへ送る</string>
+    <string name="share_target_existing_threads">または既存スレッドへ送る</string>
+    <string name="share_target_cancel">キャンセル</string>
 </resources>

@@ -220,4 +220,9 @@
     <string name="save_note">Save</string>
     <string name="clear_note">Clear</string>
     <string name="remove_search_history_item">Remove from search history</string>
+    <string name="share_target_title">Send shared content to</string>
+    <string name="share_target_images_count">%1$d image(s) attached</string>
+    <string name="share_target_new_session">Send to new session</string>
+    <string name="share_target_existing_threads">Or send to an existing thread</string>
+    <string name="share_target_cancel">Cancel</string>
 </resources>
