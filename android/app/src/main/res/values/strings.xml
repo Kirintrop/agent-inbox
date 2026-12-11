@@ -115,6 +115,8 @@
     <string name="shortcut_action_next_session">Next session</string>
     <string name="shortcut_action_prev_session_short">Prev</string>
     <string name="shortcut_action_next_session_short">Next</string>
+    <string name="shortcut_action_archive">Archive thread</string>
+    <string name="shortcut_action_archive_short">Archive</string>
     <string name="settings_section_shortcuts">Reply Shortcuts</string>
     <string name="settings_shortcuts_per_row">Buttons per row (even grid)</string>
     <string name="settings_shortcuts_hint">Long-press any shortcut button in chat to edit or add.</string>

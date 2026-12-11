@@ -111,7 +111,8 @@ fun ShortcutGridBar(
                     rowItems.forEach { item ->
                         val isSend = item.action == ShortcutActionType.SEND_TEXT
                         val isSessionNav = item.action == ShortcutActionType.PREV_SESSION ||
-                            item.action == ShortcutActionType.NEXT_SESSION
+                            item.action == ShortcutActionType.NEXT_SESSION ||
+                            item.action == ShortcutActionType.ARCHIVE
                         val containerColor = when {
                             isSend -> MaterialTheme.colorScheme.secondaryContainer
                             isSessionNav -> MaterialTheme.colorScheme.tertiaryContainer
@@ -125,6 +126,7 @@ fun ShortcutGridBar(
                         val fallbackLabel = when (item.action) {
                             ShortcutActionType.PREV_SESSION -> stringResource(R.string.shortcut_action_prev_session_short)
                             ShortcutActionType.NEXT_SESSION -> stringResource(R.string.shortcut_action_next_session_short)
+                            ShortcutActionType.ARCHIVE -> stringResource(R.string.shortcut_action_archive_short)
                             else -> item.text
                         }
                         Surface(
@@ -177,9 +179,12 @@ fun ShortcutEditDialog(
     var label by remember(initial) { mutableStateOf(initial?.label.orEmpty()) }
     var text by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
     var action by remember(initial) { mutableStateOf(initial?.action ?: ShortcutActionType.INPUT_TEXT) }
-    val isSessionNav = action == ShortcutActionType.PREV_SESSION || action == ShortcutActionType.NEXT_SESSION
+    val isActionOnly = action == ShortcutActionType.PREV_SESSION ||
+        action == ShortcutActionType.NEXT_SESSION ||
+        action == ShortcutActionType.ARCHIVE
     val defaultPrevLabel = stringResource(R.string.shortcut_action_prev_session_short)
     val defaultNextLabel = stringResource(R.string.shortcut_action_next_session_short)
+    val defaultArchiveLabel = stringResource(R.string.shortcut_action_archive_short)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -196,17 +201,21 @@ fun ShortcutEditDialog(
                     value = label,
                     onValueChange = { label = it },
                     label = { Text(stringResource(R.string.shortcut_field_label)) },
-                    placeholder = if (isSessionNav) {
+                    placeholder = if (isActionOnly) {
                         {
                             Text(
-                                if (action == ShortcutActionType.PREV_SESSION) defaultPrevLabel else defaultNextLabel
+                                when (action) {
+                                    ShortcutActionType.PREV_SESSION -> defaultPrevLabel
+                                    ShortcutActionType.NEXT_SESSION -> defaultNextLabel
+                                    else -> defaultArchiveLabel
+                                }
                             )
                         }
                     } else null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (!isSessionNav) {
+                if (!isActionOnly) {
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
@@ -244,6 +253,11 @@ fun ShortcutEditDialog(
                         onClick = { action = ShortcutActionType.NEXT_SESSION },
                         label = { Text(stringResource(R.string.shortcut_action_next_session)) }
                     )
+                    FilterChip(
+                        selected = action == ShortcutActionType.ARCHIVE,
+                        onClick = { action = ShortcutActionType.ARCHIVE },
+                        label = { Text(stringResource(R.string.shortcut_action_archive)) }
+                    )
                 }
                 if (onRequestAddNew != null) {
                     OutlinedButton(
@@ -264,14 +278,15 @@ fun ShortcutEditDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val cleanText = if (isSessionNav) "" else text.trim()
+                    val cleanText = if (isActionOnly) "" else text.trim()
                     val fallbackLabel = when (action) {
                         ShortcutActionType.PREV_SESSION -> defaultPrevLabel
                         ShortcutActionType.NEXT_SESSION -> defaultNextLabel
+                        ShortcutActionType.ARCHIVE -> defaultArchiveLabel
                         else -> cleanText
                     }
                     val cleanLabel = label.trim().ifBlank { fallbackLabel }
-                    if (isSessionNav || cleanText.isNotEmpty()) {
+                    if (isActionOnly || cleanText.isNotEmpty()) {
                         val updated = ReplyShortcut(
                             id = initial?.id ?: "sc-${System.currentTimeMillis()}",
                             label = cleanLabel,
@@ -281,7 +296,7 @@ fun ShortcutEditDialog(
                         onSave(updated)
                     }
                 },
-                enabled = isSessionNav || text.isNotBlank()
+                enabled = isActionOnly || text.isNotBlank()
             ) {
                 Text(stringResource(R.string.settings_save))
             }
@@ -448,12 +463,14 @@ fun ShortcutSettingsSection(
                         ShortcutActionType.SEND_TEXT -> R.string.shortcut_action_send
                         ShortcutActionType.PREV_SESSION -> R.string.shortcut_action_prev_session
                         ShortcutActionType.NEXT_SESSION -> R.string.shortcut_action_next_session
+                        ShortcutActionType.ARCHIVE -> R.string.shortcut_action_archive
                         ShortcutActionType.INPUT_TEXT -> R.string.shortcut_action_input
                     }
                     val badgeColor = when (item.action) {
                         ShortcutActionType.SEND_TEXT -> MaterialTheme.colorScheme.secondaryContainer
                         ShortcutActionType.PREV_SESSION,
-                        ShortcutActionType.NEXT_SESSION -> MaterialTheme.colorScheme.tertiaryContainer
+                        ShortcutActionType.NEXT_SESSION,
+                        ShortcutActionType.ARCHIVE -> MaterialTheme.colorScheme.tertiaryContainer
                         ShortcutActionType.INPUT_TEXT -> MaterialTheme.colorScheme.surfaceVariant
                     }
                     Surface(

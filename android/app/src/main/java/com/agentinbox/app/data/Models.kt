@@ -271,7 +271,8 @@ enum class ShortcutActionType {
     INPUT_TEXT,
     SEND_TEXT,
     PREV_SESSION,
-    NEXT_SESSION
+    NEXT_SESSION,
+    ARCHIVE
 }
 
 @Serializable

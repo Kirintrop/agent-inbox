@@ -66,7 +66,6 @@ import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -91,8 +90,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -429,6 +426,7 @@ fun InboxScreen(
                                 onToggleUnread = onToggleUnread,
                                 onToggleArchive = handleToggleArchive,
                                 onTogglePin = onTogglePin,
+                                onCloseThread = { onSelectThread(null) },
                                 onRenameThread = onRenameThread,
                                 onUpdateThreadNote = onUpdateThreadNote,
                                 onUpdateThreadSnooze = onUpdateThreadSnooze,
@@ -515,6 +513,7 @@ fun InboxScreen(
                             onToggleUnread = onToggleUnread,
                             onToggleArchive = handleToggleArchive,
                             onTogglePin = onTogglePin,
+                            onCloseThread = { onSelectThread(null) },
                             onRenameThread = onRenameThread,
                             onUpdateThreadNote = onUpdateThreadNote,
                             onUpdateThreadSnooze = onUpdateThreadSnooze,
@@ -1070,6 +1069,7 @@ private fun ThreadDetailPane(
     onToggleUnread: (ThreadSummary) -> Unit,
     onToggleArchive: (ThreadSummary) -> Unit,
     onTogglePin: (ThreadSummary) -> Unit,
+    onCloseThread: () -> Unit = {},
     onRenameThread: (threadId: String, title: String) -> Unit,
     onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
     onUpdateThreadSnooze: (threadId: String, snoozeUntil: String) -> Unit = { _, _ -> },
@@ -1181,7 +1181,6 @@ private fun ThreadDetailPane(
     var showNoteDialog by remember(detail.id) { mutableStateOf(false) }
     var showLabelsDialog by remember(detail.id) { mutableStateOf(false) }
     var showSnoozeDialog by remember(detail.id) { mutableStateOf(false) }
-    var showOverflowMenu by remember(detail.id) { mutableStateOf(false) }
     if (showSnoozeDialog) {
         ThreadSnoozeDialog(
             currentSnoozeUntil = detail.snoozeUntil,
@@ -1296,165 +1295,6 @@ private fun ThreadDetailPane(
                             contentDescription = stringResource(R.string.rename_thread),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-
-                IconButton(onClick = {
-                    if (showInChatSearch) {
-                        showInChatSearch = false
-                        inChatQuery = ""
-                    } else {
-                        showInChatSearch = true
-                    }
-                }) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = stringResource(R.string.in_chat_search),
-                        tint = if (showInChatSearch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Box {
-                    IconButton(onClick = { showOverflowMenu = true }) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.more_actions)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showOverflowMenu,
-                        onDismissRequest = { showOverflowMenu = false }
-                    ) {
-                        val isPendingNew = detail.id.startsWith("pending-new-")
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (detail.pinned) R.string.unpin_thread else R.string.pin_thread)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.PushPin,
-                                    contentDescription = null,
-                                    tint = if (detail.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = {
-                                showOverflowMenu = false
-                                onTogglePin(summary)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (detail.starred) R.string.unstar else R.string.star)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (detail.starred) Icons.Default.Star else Icons.Default.StarBorder,
-                                    contentDescription = null,
-                                    tint = if (detail.starred) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = {
-                                showOverflowMenu = false
-                                onToggleStar(summary)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (detail.unread) R.string.mark_read else R.string.mark_unread)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (detail.unread) Icons.Default.MarkEmailRead else Icons.Default.MarkEmailUnread,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = {
-                                showOverflowMenu = false
-                                onToggleUnread(summary)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.thread_snooze)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Snooze,
-                                    contentDescription = null,
-                                    tint = if (isThreadSnoozed(detail.snoozeUntil)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            enabled = !isPendingNew,
-                            onClick = {
-                                showOverflowMenu = false
-                                showSnoozeDialog = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.thread_labels)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Label,
-                                    contentDescription = null,
-                                    tint = if (detail.labels.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            enabled = !isPendingNew,
-                            onClick = {
-                                showOverflowMenu = false
-                                showLabelsDialog = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.thread_note)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.StickyNote2,
-                                    contentDescription = null,
-                                    tint = if (!detail.note.isNullOrBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            enabled = !isPendingNew,
-                            onClick = {
-                                showOverflowMenu = false
-                                showNoteDialog = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.export_thread)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            enabled = !isExportingThread && !isPendingNew,
-                            onClick = {
-                                showOverflowMenu = false
-                                showExportDialog = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (detail.archived) R.string.unarchive else R.string.archive)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (detail.archived) Icons.Default.Unarchive else Icons.Default.Archive,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = {
-                                showOverflowMenu = false
-                                onToggleArchive(summary)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.reload_thread)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = {
-                                showOverflowMenu = false
-                                onReload()
-                            }
                         )
                     }
                 }
@@ -1757,6 +1597,10 @@ private fun ThreadDetailPane(
             onUpdateShortcuts = onUpdateShortcuts,
             onSelectPreviousSession = onSelectPreviousSession,
             onSelectNextSession = onSelectNextSession,
+            onArchiveThread = {
+                onToggleArchive(summary)
+                onCloseThread()
+            },
             onUploadAttachment = onUploadAttachment,
             onRemoveAttachment = onRemoveAttachment
         )

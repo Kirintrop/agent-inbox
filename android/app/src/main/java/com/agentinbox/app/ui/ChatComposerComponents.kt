@@ -342,6 +342,7 @@ internal fun NewSessionPane(
             onUpdateShortcuts = onUpdateShortcuts,
             onSelectPreviousSession = onSelectPreviousSession,
             onSelectNextSession = onSelectNextSession,
+            allowArchiveShortcut = false,
             onUploadAttachment = onUploadAttachment,
             onRemoveAttachment = onRemoveAttachment
         )
@@ -369,6 +370,8 @@ internal fun ChatInputBar(
     onUpdateShortcuts: (List<ReplyShortcut>) -> Unit,
     onSelectPreviousSession: () -> Unit,
     onSelectNextSession: () -> Unit,
+    onArchiveThread: () -> Unit = {},
+    allowArchiveShortcut: Boolean = true,
     onUploadAttachment: (Uri) -> Unit,
     onRemoveAttachment: (String) -> Unit
 ) {
@@ -475,7 +478,8 @@ internal fun ChatInputBar(
         ) {
             // Row 1 (Top): Evenly distributed shortcut grid (no horizontal scroll; long-press to edit/add)
             ShortcutGridBar(
-                shortcuts = shortcuts,
+                shortcuts = if (allowArchiveShortcut) shortcuts
+                    else shortcuts.filter { it.action != ShortcutActionType.ARCHIVE },
                 columns = shortcutsPerRow,
                 enabled = !isSendingReply,
                 onShortcutTap = { sc ->
@@ -493,6 +497,9 @@ internal fun ChatInputBar(
                         }
                         ShortcutActionType.NEXT_SESSION -> {
                             onSelectNextSession()
+                        }
+                        ShortcutActionType.ARCHIVE -> {
+                            onArchiveThread()
                         }
                     }
                 },
