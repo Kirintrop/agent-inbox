@@ -40,7 +40,14 @@ docker run --rm -u "$(id -u):$(id -g)" \
     --no-daemon
 
 APK_PATH="${SCRIPT_DIR}/app/build/outputs/apk/debug/app-debug.apk"
+SIDELOAD_APK_PATH="${SCRIPT_DIR}/app/build/outputs/apk/sideload/debug/app-sideload-debug.apk"
 META_PATH="${SCRIPT_DIR}/app/build/outputs/apk/debug/latest.json"
+
+# The bridge serves app/build/outputs/apk/debug/app-debug.apk, but this script
+# builds the "sideload" flavor. Mirror the sideload APK into the path the bridge
+# reads so in-app updates actually ship the fresh build.
+mkdir -p "$(dirname "${APK_PATH}")"
+cp "${SIDELOAD_APK_PATH}" "${APK_PATH}"
 
 SHA256="$(sha256sum "${APK_PATH}" | awk '{print $1}')"
 SIZE_BYTES="$(stat -c%s "${APK_PATH}")"
