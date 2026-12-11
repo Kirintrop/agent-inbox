@@ -271,4 +271,8 @@
     <string name="load_older_messages">Load older messages</string>
     <string name="load_older_messages_with_count">Load older messages (%1$d remaining)</string>
     <string name="loading_older_messages">Loading older messages…</string>
+    <string name="sort_threads">Sort threads</string>
+    <string name="sort_recent">Recent</string>
+    <string name="sort_unread_first">Unread first</string>
+    <string name="sort_most_messages">Most msgs</string>
 </resources>

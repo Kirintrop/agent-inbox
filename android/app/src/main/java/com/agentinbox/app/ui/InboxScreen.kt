@@ -73,7 +73,10 @@ import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
+import com.agentinbox.app.data.ThreadSortOrder
+import com.agentinbox.app.data.nextSortOrder
 import com.agentinbox.app.data.LabelStat
 import com.agentinbox.app.data.computeAgentStats
 import com.agentinbox.app.data.computeWorkspaceStats
@@ -184,6 +187,7 @@ fun InboxScreen(
     onSelectLabel: (String?) -> Unit = {},
     onSelectWorkspace: (String?) -> Unit = {},
     onSelectAgent: (String?) -> Unit = {},
+    onSortOrderChange: (ThreadSortOrder) -> Unit = {},
     onUpdateThreadLabels: (threadId: String, labels: List<String>) -> Unit = { _, _ -> },
     onBulkMarkRead: (List<String>) -> Unit,
     onBulkArchive: (List<String>) -> Unit,
@@ -376,6 +380,7 @@ fun InboxScreen(
                                     onSelectLabel = onSelectLabel,
                                     onSelectWorkspace = onSelectWorkspace,
                                     onSelectAgent = onSelectAgent,
+                                    onSortOrderChange = onSortOrderChange,
                                     onSelectThread = { onSelectThread(it) },
                                     onToggleStar = onToggleStar,
                                     onToggleArchive = handleToggleArchive,
@@ -461,6 +466,7 @@ fun InboxScreen(
                             onSelectLabel = onSelectLabel,
                             onSelectWorkspace = onSelectWorkspace,
                             onSelectAgent = onSelectAgent,
+                            onSortOrderChange = onSortOrderChange,
                             onSelectThread = { onSelectThread(it) },
                             onToggleStar = onToggleStar,
                             onToggleArchive = handleToggleArchive,
@@ -550,6 +556,7 @@ private fun ThreadListPane(
     onSelectLabel: (String?) -> Unit = {},
     onSelectWorkspace: (String?) -> Unit = {},
     onSelectAgent: (String?) -> Unit = {},
+    onSortOrderChange: (ThreadSortOrder) -> Unit = {},
     onSelectThread: (String) -> Unit,
     onToggleStar: (ThreadSummary) -> Unit,
     onToggleArchive: (ThreadSummary) -> Unit,
@@ -557,7 +564,7 @@ private fun ThreadListPane(
     onBulkArchive: (List<String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val visibleThreads = remember(state.threads, state.searchResults, state.searchQuery, state.filter, state.selectedLabel, state.selectedWorkspace, state.selectedAgent) {
+    val visibleThreads = remember(state.threads, state.searchResults, state.searchQuery, state.filter, state.selectedLabel, state.selectedWorkspace, state.selectedAgent, state.sortOrder) {
         state.filteredThreads()
     }
     val agentStats = remember(state.threads, state.filter) {
@@ -678,6 +685,22 @@ private fun ThreadListPane(
                 selected = state.filter == InboxFilter.SNOOZED,
                 onClick = { onFilterChange(InboxFilter.SNOOZED) },
                 label = { Text(formatFilterChipLabel(stringResource(R.string.filter_snoozed), stats?.snoozed)) }
+            )
+            val sortLabelRes = when (state.sortOrder) {
+                ThreadSortOrder.RECENT -> R.string.sort_recent
+                ThreadSortOrder.UNREAD_FIRST -> R.string.sort_unread_first
+                ThreadSortOrder.MOST_MESSAGES -> R.string.sort_most_messages
+            }
+            AssistChip(
+                onClick = { onSortOrderChange(nextSortOrder(state.sortOrder)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = stringResource(R.string.sort_threads),
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = { Text(stringResource(sortLabelRes)) }
             )
         }
 

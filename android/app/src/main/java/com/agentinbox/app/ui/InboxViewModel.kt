@@ -30,7 +30,9 @@ import com.agentinbox.app.data.UnauthorizedException
 import com.agentinbox.app.data.DeviceInfo
 import com.agentinbox.app.data.LabelStat
 import com.agentinbox.app.data.normalizeAgentKey
+import com.agentinbox.app.data.ThreadSortOrder
 import com.agentinbox.app.data.normalizeWorkspacePath
+import com.agentinbox.app.data.sortThreads
 import com.agentinbox.app.widget.InboxWidget
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -116,6 +118,7 @@ data class InboxUiState(
     val selectedLabel: String? = null,
     val selectedWorkspace: String? = null,
     val selectedAgent: String? = null,
+    val sortOrder: ThreadSortOrder = ThreadSortOrder.RECENT,
     val hasOlderMessages: Boolean = false,
     val isLoadingOlderMessages: Boolean = false,
     val totalMessageCount: Int = 0
@@ -161,7 +164,7 @@ data class InboxUiState(
             val matchWorkspace = selectedWorkspace == null || normalizeWorkspacePath(t.workspace) == selectedWorkspace
             val matchAgent = selectedAgent == null || normalizeAgentKey(t.agent) == selectedAgent
             matchFilter && matchLabel && matchWorkspace && matchAgent && matchQuery
-        }
+        }.let { sortThreads(it, sortOrder) }
     }
 }
 
@@ -771,6 +774,10 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
             val next = if (normalized != null && state.selectedWorkspace == normalized) null else normalized
             state.copy(selectedWorkspace = next)
         }
+    }
+
+    fun setSortOrder(order: ThreadSortOrder) {
+        _uiState.update { it.copy(sortOrder = order) }
     }
 
     fun selectAgent(agent: String?) {
@@ -1899,6 +1906,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     selectedLabel = null,
                     selectedWorkspace = null,
                     selectedAgent = null,
+                    sortOrder = ThreadSortOrder.RECENT,
                     hasOlderMessages = false,
                     isLoadingOlderMessages = false,
                     totalMessageCount = 0
