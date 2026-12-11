@@ -27,6 +27,7 @@ from .models import (
     PairExchangeResponse,
     PairTailscaleRequest,
     SearchIndexRebuildResponse,
+    StaleThreadsResponse,
     ThreadCancelResponse,
     ThreadCreateRequest,
     ThreadCreateResponse,
@@ -585,6 +586,46 @@ def list_threads(
     total = len(threads)
     items = threads[offset : offset + limit]
     return ThreadListResponse(items=items, total=total, limit=limit, offset=offset)
+
+
+@app.get("/api/v1/threads/stale", response_model=StaleThreadsResponse)
+def list_stale_threads(
+    days: int = Query(default=30, ge=0, le=3650),
+    exclude_pinned: bool = True,
+    exclude_starred: bool = True,
+    limit: int = Query(default=100, ge=1, le=500),
+    _auth=Depends(authenticate_user),
+):
+    store = get_state_store()
+    overrides = store.get_all_thread_states()
+    enabled = set(get_enabled_agents())
+    raw_threads = []
+    if "hermes" in enabled:
+        raw_threads.extend(HermesAdapter.get_threads())
+    if "agy" in enabled:
+        raw_threads.extend(AgyAdapter.get_threads())
+
+    cutoff = time.time() - (days * 86400)
+    stale: list[ThreadSummary] = []
+    for raw in raw_threads:
+        t = apply_state_override(raw, overrides.get(raw.id))
+        if t.archived or t.status == "running":
+            continue
+        if exclude_pinned and t.pinned:
+            continue
+        if exclude_starred and t.starred:
+            continue
+        if parse_epoch(t.updated_at) <= cutoff:
+            stale.append(t)
+
+    stale.sort(key=lambda t: parse_epoch(t.updated_at))
+    return StaleThreadsResponse(
+        days=days,
+        exclude_pinned=exclude_pinned,
+        exclude_starred=exclude_starred,
+        total=len(stale),
+        items=stale[:limit],
+    )
 
 
 @app.get("/api/v1/threads/{thread_id}", response_model=ThreadDetail)

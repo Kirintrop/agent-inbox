@@ -40,6 +40,14 @@ class ThreadMessagesResponse(BaseModel):
     has_more: bool
 
 
+class StaleThreadsResponse(BaseModel):
+    days: int
+    exclude_pinned: bool
+    exclude_starred: bool
+    total: int
+    items: list[ThreadSummary]
+
+
 class ThreadExportResponse(BaseModel):
     thread_id: str
     filename: str

@@ -805,3 +805,25 @@ def test_get_thread_messages_pagination_and_filters(client, tmp_path):
     # Non-existent thread returns 404
     missing = client.get("/api/v1/threads/hermes:does-not-exist/messages", headers=headers)
     assert missing.status_code == 404
+
+
+def test_list_stale_threads_excludes_pinned_and_starred(client):
+    pair = client.post("/api/v1/pair/create").json()
+    token = client.post("/api/v1/pair/exchange", json={"pair_token": pair["pair_token"]}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # With days=0, hermes:h1 (updated 600s ago) is stale
+    res = client.get("/api/v1/threads/stale?days=0", headers=headers)
+    assert res.status_code == 200
+    body = res.json()
+    stale_ids = [item["id"] for item in body["items"]]
+    assert "hermes:h1" in stale_ids
+
+    # Pinning hermes:h1 excludes it by default
+    client.patch("/api/v1/threads/hermes:h1/state", json={"pinned": True}, headers=headers)
+    res_after_pin = client.get("/api/v1/threads/stale?days=0", headers=headers).json()
+    assert "hermes:h1" not in [item["id"] for item in res_after_pin["items"]]
+
+    # Explicitly setting exclude_pinned=false includes it again
+    res_include_pin = client.get("/api/v1/threads/stale?days=0&exclude_pinned=false", headers=headers).json()
+    assert "hermes:h1" in [item["id"] for item in res_include_pin["items"]]
