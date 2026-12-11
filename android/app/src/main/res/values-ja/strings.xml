@@ -186,6 +186,11 @@
     <string name="diagnostics_refresh">更新</string>
     <string name="diagnostics_rebuild_index">インデックス再構築</string>
     <string name="diagnostics_rebuilding">再構築中…</string>
+    <string name="thread_note">スレッドメモ</string>
+    <string name="thread_note_title">スレッドメモ</string>
+    <string name="thread_note_hint">このスレッドの自分用メモを入力…</string>
+    <string name="save_note">保存</string>
+    <string name="clear_note">クリア</string>
     <string name="diagnostics_rebuild_done">検索インデックスを再構築しました（更新 %1$d件 / 計 %2$d会話・%3$d件）</string>
     <string name="export_copied_toast">Markdownをコピーしました (%1$d件)</string>
     <string name="recent_searches">履歴</string>

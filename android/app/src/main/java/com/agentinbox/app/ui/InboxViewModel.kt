@@ -579,6 +579,10 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         applyStatePatch(threadId, ThreadStatePatch(customTitle = newTitle.trim()))
     }
 
+    fun updateThreadNote(threadId: String, note: String) {
+        applyStatePatch(threadId, ThreadStatePatch(note = note.trim()))
+    }
+
     fun updateDraft(threadId: String, text: String) {
         if (threadId.isBlank()) return
         _uiState.update { state ->
@@ -855,7 +859,8 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                             archived = updated.archived,
                             labels = updated.labels,
                             pinned = updated.pinned,
-                            customTitle = updated.customTitle
+                            customTitle = updated.customTitle,
+                            note = updated.note
                         )
                     } else d
                 }

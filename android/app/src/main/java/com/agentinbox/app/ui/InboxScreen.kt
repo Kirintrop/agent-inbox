@@ -71,6 +71,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Unarchive
@@ -171,6 +172,7 @@ fun InboxScreen(
     onToggleArchive: (ThreadSummary) -> Unit,
     onTogglePin: (ThreadSummary) -> Unit,
     onRenameThread: (threadId: String, title: String) -> Unit,
+    onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
     onBulkMarkRead: (List<String>) -> Unit,
     onBulkArchive: (List<String>) -> Unit,
     onExportThread: (threadId: String, includeThinking: Boolean, includeTools: Boolean, onExported: (ThreadExportResponse) -> Unit) -> Unit,
@@ -402,6 +404,7 @@ fun InboxScreen(
                                 onToggleArchive = handleToggleArchive,
                                 onTogglePin = onTogglePin,
                                 onRenameThread = onRenameThread,
+                                onUpdateThreadNote = onUpdateThreadNote,
                                 onExportThread = onExportThread,
                                 onSendReply = onSendReply,
                                 onCancelRun = onCancelRun,
@@ -475,6 +478,7 @@ fun InboxScreen(
                                 onToggleArchive = handleToggleArchive,
                                 onTogglePin = onTogglePin,
                                 onRenameThread = onRenameThread,
+                                onUpdateThreadNote = onUpdateThreadNote,
                                 onExportThread = onExportThread,
                                 onSendReply = onSendReply,
                                 onCancelRun = onCancelRun,
@@ -942,6 +946,7 @@ private fun ThreadDetailPane(
     onToggleArchive: (ThreadSummary) -> Unit,
     onTogglePin: (ThreadSummary) -> Unit,
     onRenameThread: (threadId: String, title: String) -> Unit,
+    onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
     onExportThread: (threadId: String, includeThinking: Boolean, includeTools: Boolean, onExported: (ThreadExportResponse) -> Unit) -> Unit,
     onSendReply: (String, Boolean) -> Unit,
     onCancelRun: () -> Unit,
@@ -991,7 +996,8 @@ private fun ThreadDetailPane(
         labels = detail.labels,
         messageCount = detail.messageCount,
         pinned = detail.pinned,
-        customTitle = detail.customTitle
+        customTitle = detail.customTitle,
+        note = detail.note
     )
 
     var showRenameDialog by remember(detail.id) { mutableStateOf(false) }
@@ -1040,11 +1046,26 @@ private fun ThreadDetailPane(
     }
 
     var showExportDialog by remember(detail.id) { mutableStateOf(false) }
+    var showNoteDialog by remember(detail.id) { mutableStateOf(false) }
     if (showExportDialog) {
         ThreadExportDialog(
             threadId = detail.id,
             onDismiss = { showExportDialog = false },
             onExportThread = onExportThread
+        )
+    }
+    if (showNoteDialog) {
+        ThreadNoteDialog(
+            initialNote = detail.note,
+            onDismiss = { showNoteDialog = false },
+            onSave = { note ->
+                onUpdateThreadNote(detail.id, note)
+                showNoteDialog = false
+            },
+            onClear = {
+                onUpdateThreadNote(detail.id, "")
+                showNoteDialog = false
+            }
         )
     }
 
@@ -1149,6 +1170,16 @@ private fun ThreadDetailPane(
                     )
                 }
                 IconButton(
+                    onClick = { showNoteDialog = true },
+                    enabled = !detail.id.startsWith("pending-new-")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.StickyNote2,
+                        contentDescription = stringResource(R.string.thread_note),
+                        tint = if (!detail.note.isNullOrBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
                     onClick = { showExportDialog = true },
                     enabled = !isExportingThread && !detail.id.startsWith("pending-new-")
                 ) {
@@ -1164,6 +1195,13 @@ private fun ThreadDetailPane(
                     )
                 }
             }
+        }
+        val threadNote = detail.note
+        if (!threadNote.isNullOrBlank()) {
+            ThreadNoteBanner(
+                note = threadNote,
+                onClick = { showNoteDialog = true }
+            )
         }
 
         AnimatedVisibility(visible = showInChatSearch) {

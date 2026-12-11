@@ -193,5 +193,10 @@
     <string name="export_copied_toast">Copied Markdown (%1$d messages)</string>
     <string name="recent_searches">Recent</string>
     <string name="clear_search_history">Clear</string>
+    <string name="thread_note">Thread note</string>
+    <string name="thread_note_title">Thread note</string>
+    <string name="thread_note_hint">Add a personal note for this thread...</string>
+    <string name="save_note">Save</string>
+    <string name="clear_note">Clear</string>
     <string name="remove_search_history_item">Remove from search history</string>
 </resources>
