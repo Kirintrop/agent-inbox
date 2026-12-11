@@ -1058,3 +1058,83 @@ def test_is_allowed_pair_ip_boundaries():
         "not-an-ip",
     ):
         assert is_allowed_pair_ip(denied) is False, f"Expected denied: {denied}"
+
+
+def test_label_rename_merge_and_delete(client):
+    p = client.post("/api/v1/pair/create").json()
+    token = client.post(
+        "/api/v1/pair/exchange",
+        json={"pair_token": p["pair_token"], "device_name": "TestPhone"},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Assign labels to two threads (one already has the target label to test deduplication/merge)
+    assert client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"labels": ["bug", "urgent"]},
+        headers=headers,
+    ).status_code == 200
+    assert client.patch(
+        "/api/v1/threads/agy:a1/state",
+        json={"labels": ["bug", "defect"]},
+        headers=headers,
+    ).status_code == 200
+
+    # Validation errors: empty or identical names -> 422
+    assert client.post(
+        "/api/v1/labels/rename",
+        json={"old_name": "bug", "new_name": "   "},
+        headers=headers,
+    ).status_code == 422
+    assert client.post(
+        "/api/v1/labels/rename",
+        json={"old_name": "bug", "new_name": "bug"},
+        headers=headers,
+    ).status_code == 422
+
+    # Rename & merge "bug" -> "defect"
+    rename_res = client.post(
+        "/api/v1/labels/rename",
+        json={"old_name": " bug ", "new_name": " defect "},
+        headers=headers,
+    )
+    assert rename_res.status_code == 200
+    rename_body = rename_res.json()
+    assert rename_body["old_name"] == "bug"
+    assert rename_body["new_name"] == "defect"
+    assert rename_body["updated_count"] == 2
+
+    # Verify thread labels updated and deduplicated
+    t1 = client.get("/api/v1/threads/hermes:h1", headers=headers).json()
+    t2 = client.get("/api/v1/threads/agy:a1", headers=headers).json()
+    assert t1["labels"] == ["defect", "urgent"]
+    assert t2["labels"] == ["defect"]
+
+    # Verify /api/v1/labels reflects the merge
+    labels_after_rename = {
+        item["name"]: item["count"]
+        for item in client.get("/api/v1/labels", headers=headers).json()["labels"]
+    }
+    assert "bug" not in labels_after_rename
+    assert labels_after_rename["defect"] == 2
+    assert labels_after_rename["urgent"] == 1
+
+    # Delete "defect" across all threads
+    del_res = client.delete("/api/v1/labels/defect", headers=headers)
+    assert del_res.status_code == 200
+    assert del_res.json() == {"name": "defect", "updated_count": 2}
+
+    # Verify removal
+    assert client.get("/api/v1/threads/hermes:h1", headers=headers).json()["labels"] == ["urgent"]
+    assert client.get("/api/v1/threads/agy:a1", headers=headers).json()["labels"] == []
+    labels_after_delete = {
+        item["name"]: item["count"]
+        for item in client.get("/api/v1/labels", headers=headers).json()["labels"]
+    }
+    assert "defect" not in labels_after_delete
+    assert labels_after_delete["urgent"] == 1
+
+    # Deleting non-existent label returns updated_count=0
+    del_missing = client.delete("/api/v1/labels/nonexistent", headers=headers)
+    assert del_missing.status_code == 200
+    assert del_missing.json() == {"name": "nonexistent", "updated_count": 0}

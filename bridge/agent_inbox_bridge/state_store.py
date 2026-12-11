@@ -355,3 +355,77 @@ class StateStore:
             "total_devices": int(total_devices),
             "tracked_thread_states": int(tracked_thread_states),
         }
+
+    def rename_label(self, old_name: str, new_name: str) -> int:
+        old_clean = old_name.strip()
+        new_clean = new_name.strip()
+        if not old_clean or not new_clean or old_clean == new_clean:
+            return 0
+        now = time.time()
+        updated = 0
+        with sqlite3.connect(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT thread_id, labels_json FROM thread_states WHERE labels_json IS NOT NULL"
+            ).fetchall()
+            for thread_id, labels_json in rows:
+                try:
+                    labels = json.loads(labels_json)
+                except Exception:
+                    continue
+                if not isinstance(labels, list):
+                    continue
+                changed = False
+                new_labels: list[str] = []
+                seen: set[str] = set()
+                for lbl in labels:
+                    cleaned = (lbl or "").strip() if isinstance(lbl, str) else ""
+                    if not cleaned:
+                        continue
+                    if cleaned == old_clean:
+                        cleaned = new_clean
+                        changed = True
+                    if cleaned not in seen:
+                        seen.add(cleaned)
+                        new_labels.append(cleaned)
+                if changed:
+                    conn.execute(
+                        "UPDATE thread_states SET labels_json = ?, updated_at = ? WHERE thread_id = ?",
+                        (json.dumps(new_labels), now, thread_id),
+                    )
+                    updated += 1
+        return updated
+
+    def delete_label(self, name: str) -> int:
+        target = name.strip()
+        if not target:
+            return 0
+        now = time.time()
+        updated = 0
+        with sqlite3.connect(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT thread_id, labels_json FROM thread_states WHERE labels_json IS NOT NULL"
+            ).fetchall()
+            for thread_id, labels_json in rows:
+                try:
+                    labels = json.loads(labels_json)
+                except Exception:
+                    continue
+                if not isinstance(labels, list):
+                    continue
+                changed = False
+                new_labels: list[str] = []
+                for lbl in labels:
+                    cleaned = (lbl or "").strip() if isinstance(lbl, str) else ""
+                    if not cleaned:
+                        continue
+                    if cleaned == target:
+                        changed = True
+                        continue
+                    new_labels.append(cleaned)
+                if changed:
+                    conn.execute(
+                        "UPDATE thread_states SET labels_json = ?, updated_at = ? WHERE thread_id = ?",
+                        (json.dumps(new_labels), now, thread_id),
+                    )
+                    updated += 1
+        return updated

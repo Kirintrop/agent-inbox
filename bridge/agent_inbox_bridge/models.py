@@ -226,6 +226,22 @@ class LabelListResponse(BaseModel):
     labels: list[LabelStat]
 
 
+class LabelRenameRequest(BaseModel):
+    old_name: str
+    new_name: str
+
+
+class LabelRenameResponse(BaseModel):
+    old_name: str
+    new_name: str
+    updated_count: int
+
+
+class LabelDeleteResponse(BaseModel):
+    name: str
+    updated_count: int
+
+
 class ThreadStatsResponse(BaseModel):
     total: int
     active: int

@@ -21,7 +21,10 @@ from .models import (
     AgentModelsResponse,
     BulkThreadStateRequest,
     BulkThreadStateResponse,
+    LabelDeleteResponse,
     LabelListResponse,
+    LabelRenameRequest,
+    LabelRenameResponse,
     LabelStat,
     PairCreateResponse,
     PairExchangeRequest,
@@ -1133,6 +1136,36 @@ def list_labels(include_archived: bool = False, _auth=Depends(authenticate_user)
         for name, count in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     ]
     return LabelListResponse(labels=items)
+
+
+@app.post("/api/v1/labels/rename", response_model=LabelRenameResponse)
+def rename_label(req: LabelRenameRequest, _auth=Depends(authenticate_user)):
+    old_name = (req.old_name or "").strip()
+    new_name = (req.new_name or "").strip()
+    if not old_name or not new_name:
+        raise HTTPException(status_code=422, detail="old_name and new_name must not be empty")
+    if old_name == new_name:
+        raise HTTPException(status_code=422, detail="old_name and new_name must be different")
+    store = get_state_store()
+    updated_count = store.rename_label(old_name, new_name)
+    return LabelRenameResponse(
+        old_name=old_name,
+        new_name=new_name,
+        updated_count=updated_count,
+    )
+
+
+@app.delete("/api/v1/labels/{label}", response_model=LabelDeleteResponse)
+def delete_label(label: str, _auth=Depends(authenticate_user)):
+    cleaned = (label or "").strip()
+    if not cleaned:
+        raise HTTPException(status_code=422, detail="label must not be empty")
+    store = get_state_store()
+    updated_count = store.delete_label(cleaned)
+    return LabelDeleteResponse(
+        name=cleaned,
+        updated_count=updated_count,
+    )
 
 
 @app.get("/api/v1/stats", response_model=ThreadStatsResponse)
