@@ -248,4 +248,5 @@
     <string name="thread_labels_save">保存</string>
     <string name="workspace_filter">ワークスペース</string>
     <string name="workspace_filter_clear">すべて</string>
+    <string name="jump_to_latest">最新へ移動</string>
 </resources>

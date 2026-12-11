@@ -116,6 +116,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -1340,14 +1341,50 @@ private fun ThreadDetailPane(
         HorizontalDivider()
 
         val listState = rememberLazyListState()
+        val detailScope = rememberCoroutineScope()
         val isRunning = detail.status == "running"
         val totalItems = detail.messages.size + if (isRunning) 1 else 0
         val density = LocalDensity.current
         val imeBottom = WindowInsets.ime.getBottom(density)
-        LaunchedEffect(detail.id, totalItems, imeBottom) {
+        val isAtBottom by remember(totalItems) {
+            derivedStateOf {
+                isNearBottom(
+                    lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index,
+                    totalItems = totalItems
+                )
+            }
+        }
+        var pendingNewMessages by remember(detail.id) { mutableStateOf(0) }
+        var lastSeenMessageCount by remember(detail.id) { mutableStateOf(detail.messages.size) }
+
+        LaunchedEffect(detail.id) {
+            pendingNewMessages = 0
+            lastSeenMessageCount = detail.messages.size
             if (totalItems > 0 && currentMatchedMessageIndex == null) {
                 listState.scrollToItem(totalItems - 1)
             }
+        }
+        LaunchedEffect(isAtBottom) {
+            if (isAtBottom) {
+                pendingNewMessages = 0
+            }
+        }
+        LaunchedEffect(detail.id, totalItems, imeBottom) {
+            val currentCount = detail.messages.size
+            if (isAtBottom || imeBottom > 0) {
+                pendingNewMessages = 0
+                if (totalItems > 0 && currentMatchedMessageIndex == null) {
+                    listState.scrollToItem(totalItems - 1)
+                }
+            } else if (currentCount > lastSeenMessageCount) {
+                pendingNewMessages = computeNewMessagesWhileScrolledUp(
+                    previousCount = lastSeenMessageCount,
+                    currentCount = currentCount,
+                    isAtBottom = false,
+                    currentPendingNew = pendingNewMessages
+                )
+            }
+            lastSeenMessageCount = currentCount
         }
         LaunchedEffect(detail.id, matchedIndices, safeMatchPos) {
             val targetIdx = matchedIndices.getOrNull(safeMatchPos)
@@ -1393,53 +1430,70 @@ private fun ThreadDetailPane(
             )
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            itemsIndexed(detail.messages, key = { _, msg -> msg.id }) { idx, msg ->
-                MessageItem(
-                    message = msg,
-                    auth = auth,
-                    highlightTerms = activeHighlightTerms,
-                    isSearchMatch = idx in matchedIndexSet,
-                    isCurrentSearchMatch = idx == currentMatchedMessageIndex,
-                    onRewind = if (canRewind && (msg.role == "user" || msg.role == "assistant")) {
-                        { rewindTarget = msg }
-                    } else null
-                )
-            }
-            if (isRunning) {
-                item(key = "agent-working-indicator") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(14.dp)
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                itemsIndexed(detail.messages, key = { _, msg -> msg.id }) { idx, msg ->
+                    MessageItem(
+                        message = msg,
+                        auth = auth,
+                        highlightTerms = activeHighlightTerms,
+                        isSearchMatch = idx in matchedIndexSet,
+                        isCurrentSearchMatch = idx == currentMatchedMessageIndex,
+                        onRewind = if (canRewind && (msg.role == "user" || msg.role == "assistant")) {
+                            { rewindTarget = msg }
+                        } else null
+                    )
+                }
+                if (isRunning) {
+                    item(key = "agent-working-indicator") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Start
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(14.dp)
                             ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                Text(
-                                    text = stringResource(R.string.agent_working),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.agent_working),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+            ScrollToBottomFab(
+                visible = totalItems > 0 && !isAtBottom,
+                newMessageCount = pendingNewMessages,
+                onClick = {
+                    pendingNewMessages = 0
+                    if (totalItems > 0) {
+                        detailScope.launch {
+                            listState.animateScrollToItem(totalItems - 1)
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+            )
         }
 
         HorizontalDivider()
