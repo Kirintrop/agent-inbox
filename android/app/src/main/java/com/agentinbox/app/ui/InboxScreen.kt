@@ -1597,9 +1597,23 @@ private fun ThreadDetailPane(
             onUpdateShortcuts = onUpdateShortcuts,
             onSelectPreviousSession = onSelectPreviousSession,
             onSelectNextSession = onSelectNextSession,
-            onArchiveThread = {
-                onToggleArchive(summary)
-                onCloseThread()
+            onThreadAction = { action ->
+                val isPendingNew = detail.id.startsWith("pending-new-")
+                when (action) {
+                    ShortcutActionType.ARCHIVE -> {
+                        onToggleArchive(summary)
+                        onCloseThread()
+                    }
+                    ShortcutActionType.TOGGLE_PIN -> onTogglePin(summary)
+                    ShortcutActionType.TOGGLE_STAR -> onToggleStar(summary)
+                    ShortcutActionType.TOGGLE_UNREAD -> onToggleUnread(summary)
+                    ShortcutActionType.SNOOZE -> if (!isPendingNew) showSnoozeDialog = true
+                    ShortcutActionType.LABELS -> if (!isPendingNew) showLabelsDialog = true
+                    ShortcutActionType.NOTE -> if (!isPendingNew) showNoteDialog = true
+                    ShortcutActionType.EXPORT -> if (!isPendingNew && !isExportingThread) showExportDialog = true
+                    ShortcutActionType.RELOAD -> onReload()
+                    else -> {}
+                }
             },
             onUploadAttachment = onUploadAttachment,
             onRemoveAttachment = onRemoveAttachment

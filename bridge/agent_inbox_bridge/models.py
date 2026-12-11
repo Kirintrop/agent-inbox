@@ -193,7 +193,21 @@ class ReplyShortcutPref(BaseModel):
     id: str
     label: str
     text: str = ""
-    action: Literal["INPUT_TEXT", "SEND_TEXT", "PREV_SESSION", "NEXT_SESSION", "ARCHIVE"] = "INPUT_TEXT"
+    action: Literal[
+        "INPUT_TEXT",
+        "SEND_TEXT",
+        "PREV_SESSION",
+        "NEXT_SESSION",
+        "ARCHIVE",
+        "TOGGLE_PIN",
+        "TOGGLE_STAR",
+        "TOGGLE_UNREAD",
+        "SNOOZE",
+        "LABELS",
+        "NOTE",
+        "EXPORT",
+        "RELOAD",
+    ] = "INPUT_TEXT"
 
 
 class UserPreferences(BaseModel):

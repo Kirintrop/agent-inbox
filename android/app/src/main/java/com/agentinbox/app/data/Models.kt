@@ -272,7 +272,24 @@ enum class ShortcutActionType {
     SEND_TEXT,
     PREV_SESSION,
     NEXT_SESSION,
-    ARCHIVE
+    ARCHIVE,
+    TOGGLE_PIN,
+    TOGGLE_STAR,
+    TOGGLE_UNREAD,
+    SNOOZE,
+    LABELS,
+    NOTE,
+    EXPORT,
+    RELOAD;
+
+    /** スレッドを開いている時だけ意味があるアクション（新規セッション画面では隠す）。 */
+    val isThreadAction: Boolean
+        get() = this != INPUT_TEXT && this != SEND_TEXT &&
+            this != PREV_SESSION && this != NEXT_SESSION
+
+    /** 入力テキストを持たないアクション（編集ダイアログで本文欄を出さない）。 */
+    val isActionOnly: Boolean
+        get() = this != INPUT_TEXT && this != SEND_TEXT
 }
 
 @Serializable

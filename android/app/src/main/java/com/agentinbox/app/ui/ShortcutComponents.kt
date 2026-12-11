@@ -112,7 +112,7 @@ fun ShortcutGridBar(
                         val isSend = item.action == ShortcutActionType.SEND_TEXT
                         val isSessionNav = item.action == ShortcutActionType.PREV_SESSION ||
                             item.action == ShortcutActionType.NEXT_SESSION ||
-                            item.action == ShortcutActionType.ARCHIVE
+                            item.action.isThreadAction
                         val containerColor = when {
                             isSend -> MaterialTheme.colorScheme.secondaryContainer
                             isSessionNav -> MaterialTheme.colorScheme.tertiaryContainer
@@ -123,12 +123,8 @@ fun ShortcutGridBar(
                             isSessionNav -> MaterialTheme.colorScheme.onTertiaryContainer
                             else -> MaterialTheme.colorScheme.onSurface
                         }
-                        val fallbackLabel = when (item.action) {
-                            ShortcutActionType.PREV_SESSION -> stringResource(R.string.shortcut_action_prev_session_short)
-                            ShortcutActionType.NEXT_SESSION -> stringResource(R.string.shortcut_action_next_session_short)
-                            ShortcutActionType.ARCHIVE -> stringResource(R.string.shortcut_action_archive_short)
-                            else -> item.text
-                        }
+                        val fallbackLabel = shortcutActionShortRes(item.action)
+                            ?.let { stringResource(it) } ?: item.text
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -179,12 +175,10 @@ fun ShortcutEditDialog(
     var label by remember(initial) { mutableStateOf(initial?.label.orEmpty()) }
     var text by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
     var action by remember(initial) { mutableStateOf(initial?.action ?: ShortcutActionType.INPUT_TEXT) }
-    val isActionOnly = action == ShortcutActionType.PREV_SESSION ||
-        action == ShortcutActionType.NEXT_SESSION ||
-        action == ShortcutActionType.ARCHIVE
-    val defaultPrevLabel = stringResource(R.string.shortcut_action_prev_session_short)
-    val defaultNextLabel = stringResource(R.string.shortcut_action_next_session_short)
-    val defaultArchiveLabel = stringResource(R.string.shortcut_action_archive_short)
+    val isActionOnly = action.isActionOnly
+    // stringResource は composable スコープで解決しておく（confirmButton の onClick は非composable）
+    val actionShortLabel = shortcutActionShortRes(action)?.let { stringResource(it) }
+    val defaultActionLabel = actionShortLabel.orEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -202,15 +196,7 @@ fun ShortcutEditDialog(
                     onValueChange = { label = it },
                     label = { Text(stringResource(R.string.shortcut_field_label)) },
                     placeholder = if (isActionOnly) {
-                        {
-                            Text(
-                                when (action) {
-                                    ShortcutActionType.PREV_SESSION -> defaultPrevLabel
-                                    ShortcutActionType.NEXT_SESSION -> defaultNextLabel
-                                    else -> defaultArchiveLabel
-                                }
-                            )
-                        }
+                        { Text(defaultActionLabel) }
                     } else null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -233,31 +219,28 @@ fun ShortcutEditDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    FilterChip(
-                        selected = action == ShortcutActionType.INPUT_TEXT,
-                        onClick = { action = ShortcutActionType.INPUT_TEXT },
-                        label = { Text(stringResource(R.string.shortcut_action_input)) }
-                    )
-                    FilterChip(
-                        selected = action == ShortcutActionType.SEND_TEXT,
-                        onClick = { action = ShortcutActionType.SEND_TEXT },
-                        label = { Text(stringResource(R.string.shortcut_action_send)) }
-                    )
-                    FilterChip(
-                        selected = action == ShortcutActionType.PREV_SESSION,
-                        onClick = { action = ShortcutActionType.PREV_SESSION },
-                        label = { Text(stringResource(R.string.shortcut_action_prev_session)) }
-                    )
-                    FilterChip(
-                        selected = action == ShortcutActionType.NEXT_SESSION,
-                        onClick = { action = ShortcutActionType.NEXT_SESSION },
-                        label = { Text(stringResource(R.string.shortcut_action_next_session)) }
-                    )
-                    FilterChip(
-                        selected = action == ShortcutActionType.ARCHIVE,
-                        onClick = { action = ShortcutActionType.ARCHIVE },
-                        label = { Text(stringResource(R.string.shortcut_action_archive)) }
-                    )
+                    // アクション種別チップ（新しいアクションはここに1行足すだけで編集UIに出る）
+                    listOf(
+                        ShortcutActionType.INPUT_TEXT,
+                        ShortcutActionType.SEND_TEXT,
+                        ShortcutActionType.PREV_SESSION,
+                        ShortcutActionType.NEXT_SESSION,
+                        ShortcutActionType.ARCHIVE,
+                        ShortcutActionType.TOGGLE_PIN,
+                        ShortcutActionType.TOGGLE_STAR,
+                        ShortcutActionType.TOGGLE_UNREAD,
+                        ShortcutActionType.SNOOZE,
+                        ShortcutActionType.LABELS,
+                        ShortcutActionType.NOTE,
+                        ShortcutActionType.EXPORT,
+                        ShortcutActionType.RELOAD
+                    ).forEach { choice ->
+                        FilterChip(
+                            selected = action == choice,
+                            onClick = { action = choice },
+                            label = { Text(stringResource(shortcutActionLabelRes(choice))) }
+                        )
+                    }
                 }
                 if (onRequestAddNew != null) {
                     OutlinedButton(
@@ -279,12 +262,7 @@ fun ShortcutEditDialog(
             TextButton(
                 onClick = {
                     val cleanText = if (isActionOnly) "" else text.trim()
-                    val fallbackLabel = when (action) {
-                        ShortcutActionType.PREV_SESSION -> defaultPrevLabel
-                        ShortcutActionType.NEXT_SESSION -> defaultNextLabel
-                        ShortcutActionType.ARCHIVE -> defaultArchiveLabel
-                        else -> cleanText
-                    }
+                    val fallbackLabel = actionShortLabel ?: cleanText
                     val cleanLabel = label.trim().ifBlank { fallbackLabel }
                     if (isActionOnly || cleanText.isNotEmpty()) {
                         val updated = ReplyShortcut(
@@ -459,19 +437,13 @@ fun ShortcutSettingsSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val actionLabelRes = when (item.action) {
-                        ShortcutActionType.SEND_TEXT -> R.string.shortcut_action_send
-                        ShortcutActionType.PREV_SESSION -> R.string.shortcut_action_prev_session
-                        ShortcutActionType.NEXT_SESSION -> R.string.shortcut_action_next_session
-                        ShortcutActionType.ARCHIVE -> R.string.shortcut_action_archive
-                        ShortcutActionType.INPUT_TEXT -> R.string.shortcut_action_input
-                    }
+                    val actionLabelRes = shortcutActionLabelRes(item.action)
                     val badgeColor = when (item.action) {
                         ShortcutActionType.SEND_TEXT -> MaterialTheme.colorScheme.secondaryContainer
                         ShortcutActionType.PREV_SESSION,
-                        ShortcutActionType.NEXT_SESSION,
-                        ShortcutActionType.ARCHIVE -> MaterialTheme.colorScheme.tertiaryContainer
-                        ShortcutActionType.INPUT_TEXT -> MaterialTheme.colorScheme.surfaceVariant
+                        ShortcutActionType.NEXT_SESSION -> MaterialTheme.colorScheme.tertiaryContainer
+                        else -> if (item.action.isThreadAction) MaterialTheme.colorScheme.tertiaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
                     }
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -554,4 +526,37 @@ fun ShortcutSettingsSection(
             }
         }
     }
+}
+
+/** 設定一覧などに出すフルラベル。 */
+private fun shortcutActionLabelRes(action: ShortcutActionType): Int = when (action) {
+    ShortcutActionType.INPUT_TEXT -> R.string.shortcut_action_input
+    ShortcutActionType.SEND_TEXT -> R.string.shortcut_action_send
+    ShortcutActionType.PREV_SESSION -> R.string.shortcut_action_prev_session
+    ShortcutActionType.NEXT_SESSION -> R.string.shortcut_action_next_session
+    ShortcutActionType.ARCHIVE -> R.string.shortcut_action_archive
+    ShortcutActionType.TOGGLE_PIN -> R.string.shortcut_action_pin
+    ShortcutActionType.TOGGLE_STAR -> R.string.shortcut_action_star
+    ShortcutActionType.TOGGLE_UNREAD -> R.string.shortcut_action_unread
+    ShortcutActionType.SNOOZE -> R.string.shortcut_action_snooze
+    ShortcutActionType.LABELS -> R.string.shortcut_action_labels
+    ShortcutActionType.NOTE -> R.string.shortcut_action_note
+    ShortcutActionType.EXPORT -> R.string.shortcut_action_export
+    ShortcutActionType.RELOAD -> R.string.shortcut_action_reload
+}
+
+/** ショートカットボタンに出す短縮ラベル。null = テキスト系（item.text を使う）。 */
+private fun shortcutActionShortRes(action: ShortcutActionType): Int? = when (action) {
+    ShortcutActionType.PREV_SESSION -> R.string.shortcut_action_prev_session_short
+    ShortcutActionType.NEXT_SESSION -> R.string.shortcut_action_next_session_short
+    ShortcutActionType.ARCHIVE -> R.string.shortcut_action_archive_short
+    ShortcutActionType.TOGGLE_PIN -> R.string.shortcut_action_pin_short
+    ShortcutActionType.TOGGLE_STAR -> R.string.shortcut_action_star_short
+    ShortcutActionType.TOGGLE_UNREAD -> R.string.shortcut_action_unread_short
+    ShortcutActionType.SNOOZE -> R.string.shortcut_action_snooze_short
+    ShortcutActionType.LABELS -> R.string.shortcut_action_labels_short
+    ShortcutActionType.NOTE -> R.string.shortcut_action_note_short
+    ShortcutActionType.EXPORT -> R.string.shortcut_action_export_short
+    ShortcutActionType.RELOAD -> R.string.shortcut_action_reload_short
+    else -> null
 }
