@@ -245,4 +245,6 @@
     <string name="add_label">ラベルを追加</string>
     <string name="remove_label">ラベルを削除</string>
     <string name="thread_labels_save">保存</string>
+    <string name="workspace_filter">ワークスペース</string>
+    <string name="workspace_filter_clear">すべて</string>
 </resources>

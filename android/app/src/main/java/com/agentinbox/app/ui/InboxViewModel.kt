@@ -29,6 +29,7 @@ import com.agentinbox.app.data.ThreadSummary
 import com.agentinbox.app.data.UnauthorizedException
 import com.agentinbox.app.data.DeviceInfo
 import com.agentinbox.app.data.LabelStat
+import com.agentinbox.app.data.normalizeWorkspacePath
 import com.agentinbox.app.widget.InboxWidget
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -111,7 +112,8 @@ data class InboxUiState(
     val revokingDeviceId: String? = null,
     val deviceActionMessage: String? = null,
     val availableLabels: List<LabelStat> = emptyList(),
-    val selectedLabel: String? = null
+    val selectedLabel: String? = null,
+    val selectedWorkspace: String? = null
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
         return threadId?.let { draftAttachments[it] }.orEmpty()
@@ -149,7 +151,8 @@ data class InboxUiState(
                 terms.all { haystack.contains(it) }
             }
             val matchLabel = selectedLabel == null || t.labels.contains(selectedLabel)
-            matchFilter && matchLabel && matchQuery
+            val matchWorkspace = selectedWorkspace == null || normalizeWorkspacePath(t.workspace) == selectedWorkspace
+            matchFilter && matchLabel && matchWorkspace && matchQuery
         }
     }
 }
@@ -643,6 +646,14 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             val next = if (label != null && state.selectedLabel == label) null else label
             state.copy(selectedLabel = next)
+        }
+    }
+
+    fun selectWorkspace(workspacePath: String?) {
+        val normalized = workspacePath?.let { normalizeWorkspacePath(it) }?.ifEmpty { null }
+        _uiState.update { state ->
+            val next = if (normalized != null && state.selectedWorkspace == normalized) null else normalized
+            state.copy(selectedWorkspace = next)
         }
     }
 
@@ -1756,7 +1767,8 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     pairedDevices = emptyList(),
                     deviceActionMessage = null,
                     availableLabels = emptyList(),
-                    selectedLabel = null
+                    selectedLabel = null,
+                    selectedWorkspace = null
                 )
             }
         }

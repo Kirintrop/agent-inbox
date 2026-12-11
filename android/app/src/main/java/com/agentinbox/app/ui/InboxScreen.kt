@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import com.agentinbox.app.data.LabelStat
+import com.agentinbox.app.data.computeWorkspaceStats
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Unarchive
@@ -177,6 +178,7 @@ fun InboxScreen(
     onRenameThread: (threadId: String, title: String) -> Unit,
     onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
     onSelectLabel: (String?) -> Unit = {},
+    onSelectWorkspace: (String?) -> Unit = {},
     onUpdateThreadLabels: (threadId: String, labels: List<String>) -> Unit = { _, _ -> },
     onBulkMarkRead: (List<String>) -> Unit,
     onBulkArchive: (List<String>) -> Unit,
@@ -366,6 +368,7 @@ fun InboxScreen(
                                     onClearSearchHistory = onClearSearchHistory,
                                     onFilterChange = onFilterChange,
                                     onSelectLabel = onSelectLabel,
+                                    onSelectWorkspace = onSelectWorkspace,
                                     onSelectThread = { onSelectThread(it) },
                                     onToggleStar = onToggleStar,
                                     onToggleArchive = handleToggleArchive,
@@ -444,6 +447,7 @@ fun InboxScreen(
                             onClearSearchHistory = onClearSearchHistory,
                             onFilterChange = onFilterChange,
                             onSelectLabel = onSelectLabel,
+                            onSelectWorkspace = onSelectWorkspace,
                             onSelectThread = { onSelectThread(it) },
                             onToggleStar = onToggleStar,
                             onToggleArchive = handleToggleArchive,
@@ -526,6 +530,7 @@ private fun ThreadListPane(
     onClearSearchHistory: () -> Unit = {},
     onFilterChange: (InboxFilter) -> Unit,
     onSelectLabel: (String?) -> Unit = {},
+    onSelectWorkspace: (String?) -> Unit = {},
     onSelectThread: (String) -> Unit,
     onToggleStar: (ThreadSummary) -> Unit,
     onToggleArchive: (ThreadSummary) -> Unit,
@@ -533,8 +538,11 @@ private fun ThreadListPane(
     onBulkArchive: (List<String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val visibleThreads = remember(state.threads, state.searchResults, state.searchQuery, state.filter, state.selectedLabel) {
+    val visibleThreads = remember(state.threads, state.searchResults, state.searchQuery, state.filter, state.selectedLabel, state.selectedWorkspace) {
         state.filteredThreads()
+    }
+    val workspaceStats = remember(state.threads, state.filter) {
+        computeWorkspaceStats(state.threads, includeArchived = state.filter == InboxFilter.ARCHIVED)
     }
 
     Column(modifier = modifier) {
@@ -650,6 +658,12 @@ private fun ThreadListPane(
             labels = state.availableLabels,
             selectedLabel = state.selectedLabel,
             onSelectLabel = onSelectLabel
+        )
+
+        WorkspaceFilterRow(
+            workspaces = workspaceStats,
+            selectedWorkspace = state.selectedWorkspace,
+            onSelectWorkspace = onSelectWorkspace
         )
 
         // Add bulk action chips

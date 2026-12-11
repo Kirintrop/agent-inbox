@@ -250,4 +250,6 @@
     <string name="add_label">Add label</string>
     <string name="remove_label">Remove label</string>
     <string name="thread_labels_save">Save</string>
+    <string name="workspace_filter">Workspace</string>
+    <string name="workspace_filter_clear">All workspaces</string>
 </resources>
