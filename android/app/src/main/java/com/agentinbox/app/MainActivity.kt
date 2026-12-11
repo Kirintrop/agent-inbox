@@ -25,6 +25,7 @@ import com.agentinbox.app.data.PlayUpdateUiState
 import com.agentinbox.app.data.ThemeMode
 import com.agentinbox.app.ui.InboxScreen
 import com.agentinbox.app.ui.InboxViewModel
+import com.agentinbox.app.ui.NEW_SESSION_THREAD_ID
 import com.agentinbox.app.ui.PairingScreen
 import com.agentinbox.app.ui.SettingsScreen
 
@@ -235,5 +236,22 @@ class MainActivity : ComponentActivity() {
         if (!threadId.isNullOrBlank()) {
             viewModel.selectThread(threadId)
         }
+        val incoming = extractIncomingShare(intent) ?: return
+        val currentSelected = viewModel.uiState.value.selectedThreadId
+        val targetThreadId = if (!currentSelected.isNullOrBlank() && !currentSelected.startsWith("pending-new-")) {
+            currentSelected
+        } else {
+            viewModel.selectThread(NEW_SESSION_THREAD_ID)
+            NEW_SESSION_THREAD_ID
+        }
+        if (!incoming.text.isNullOrBlank()) {
+            val existing = viewModel.uiState.value.drafts[targetThreadId].orEmpty()
+            val merged = mergeSharedDraft(existing, incoming.text)
+            viewModel.updateDraft(targetThreadId, merged)
+        }
+        if (incoming.imageUri != null) {
+            viewModel.uploadAttachment(incoming.imageUri)
+        }
+        intent?.action = null
     }
 }
