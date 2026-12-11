@@ -50,6 +50,7 @@ class AppStore(private val context: Context) {
         private val KEY_SHORTCUTS_PER_ROW = intPreferencesKey("shortcuts_per_row")
         private val KEY_THREAD_DRAFTS = stringPreferencesKey("thread_drafts_json")
         private val KEY_SAVED_WORKSPACES = stringPreferencesKey("saved_workspaces_json")
+        private val KEY_SEARCH_HISTORY = stringPreferencesKey("search_history_json")
     }
 
     val authFlow: Flow<AuthConfig?> = dataStore.data.map { prefs ->
@@ -194,6 +195,20 @@ class AppStore(private val context: Context) {
         }
     }
 
+    val searchHistoryFlow: Flow<List<String>> = dataStore.data.map { prefs ->
+        val raw = prefs[KEY_SEARCH_HISTORY] ?: return@map emptyList()
+        runCatching {
+            json.decodeFromString(ListSerializer(String.serializer()), raw)
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun saveSearchHistory(history: List<String>) {
+        val encoded = json.encodeToString(ListSerializer(String.serializer()), history.take(10))
+        dataStore.edit { prefs ->
+            prefs[KEY_SEARCH_HISTORY] = encoded
+        }
+    }
+
     suspend fun getCachedThreadsOnce(): List<ThreadSummary> = cachedThreadsFlow.first()
 
     suspend fun getAuthOnce(): AuthConfig? = authFlow.first()
@@ -219,4 +234,23 @@ class AppStore(private val context: Context) {
             }
         }
     }
+}
+
+fun addSearchHistoryEntry(
+    current: List<String>,
+    query: String,
+    maxItems: Int = 10
+): List<String> {
+    val cleaned = query.trim()
+    if (cleaned.length < 2) return current
+    val deduped = current.filterNot { it.equals(cleaned, ignoreCase = true) }
+    return (listOf(cleaned) + deduped).take(maxItems.coerceAtLeast(1))
+}
+
+fun removeSearchHistoryEntry(
+    current: List<String>,
+    query: String
+): List<String> {
+    val cleaned = query.trim()
+    return current.filterNot { it.equals(cleaned, ignoreCase = true) }
 }

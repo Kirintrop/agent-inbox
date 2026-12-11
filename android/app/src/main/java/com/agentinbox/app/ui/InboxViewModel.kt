@@ -7,6 +7,8 @@ import com.agentinbox.app.BuildConfig
 import com.agentinbox.app.R
 import com.agentinbox.app.data.AppSettings
 import com.agentinbox.app.data.AppStore
+import com.agentinbox.app.data.addSearchHistoryEntry
+import com.agentinbox.app.data.removeSearchHistoryEntry
 import com.agentinbox.app.data.AppUpdater
 import com.agentinbox.app.data.ThemeMode
 import com.agentinbox.app.data.AppVersionInfo
@@ -62,6 +64,7 @@ data class InboxUiState(
     val searchQuery: String = "",
     val searchResults: List<ThreadSummary>? = null,
     val isSearching: Boolean = false,
+    val searchHistory: List<String> = emptyList(),
     val filter: InboxFilter = InboxFilter.ALL,
     val errorMessage: String? = null,
     val availableUpdate: AppVersionInfo? = null,
@@ -159,6 +162,11 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { state ->
                     state.copy(drafts = savedDrafts + state.drafts)
                 }
+            }
+        }
+        viewModelScope.launch {
+            store.searchHistoryFlow.collect { history ->
+                _uiState.update { it.copy(searchHistory = history) }
             }
         }
         viewModelScope.launch {
@@ -972,12 +980,36 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                             isSearching = false
                         )
                     }
+                    if (trimmed.length >= 2) {
+                        val updatedHistory = addSearchHistoryEntry(_uiState.value.searchHistory, trimmed)
+                        if (updatedHistory != _uiState.value.searchHistory) {
+                            _uiState.update { it.copy(searchHistory = updatedHistory) }
+                            viewModelScope.launch {
+                                store.saveSearchHistory(updatedHistory)
+                            }
+                        }
+                    }
                 }
             }.onFailure {
                 if (_uiState.value.searchQuery.trim() == trimmed) {
                     _uiState.update { it.copy(isSearching = false) }
                 }
             }
+        }
+    }
+
+    fun removeSearchHistoryItem(query: String) {
+        val updated = removeSearchHistoryEntry(_uiState.value.searchHistory, query)
+        _uiState.update { it.copy(searchHistory = updated) }
+        viewModelScope.launch {
+            store.saveSearchHistory(updated)
+        }
+    }
+
+    fun clearSearchHistory() {
+        _uiState.update { it.copy(searchHistory = emptyList()) }
+        viewModelScope.launch {
+            store.saveSearchHistory(emptyList())
         }
     }
 

@@ -142,6 +142,8 @@ class MainActivity : ComponentActivity() {
                             onDisconnect = { viewModel.disconnect() },
                             onOpenSettings = { showSettings = true },
                             onSearchChange = { viewModel.updateSearchQuery(it) },
+                            onRemoveSearchHistory = { viewModel.removeSearchHistoryItem(it) },
+                            onClearSearchHistory = { viewModel.clearSearchHistory() },
                             onFilterChange = { viewModel.updateFilter(it) },
                             onSelectThread = { viewModel.selectThread(it) },
                             onSelectPreviousSession = { viewModel.selectPreviousThread() },

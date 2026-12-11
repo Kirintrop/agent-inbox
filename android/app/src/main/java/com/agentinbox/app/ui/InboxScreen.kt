@@ -160,6 +160,8 @@ fun InboxScreen(
     onDisconnect: () -> Unit,
     onOpenSettings: () -> Unit,
     onSearchChange: (String) -> Unit,
+    onRemoveSearchHistory: (String) -> Unit = {},
+    onClearSearchHistory: () -> Unit = {},
     onFilterChange: (InboxFilter) -> Unit,
     onSelectThread: (String?) -> Unit,
     onSelectPreviousSession: () -> Unit,
@@ -353,6 +355,8 @@ fun InboxScreen(
                                     state = state,
                                     onRefresh = onRefresh,
                                     onSearchChange = onSearchChange,
+                                    onRemoveSearchHistory = onRemoveSearchHistory,
+                                    onClearSearchHistory = onClearSearchHistory,
                                     onFilterChange = onFilterChange,
                                     onSelectThread = { onSelectThread(it) },
                                     onToggleStar = onToggleStar,
@@ -425,6 +429,8 @@ fun InboxScreen(
                             state = state,
                             onRefresh = onRefresh,
                             onSearchChange = onSearchChange,
+                            onRemoveSearchHistory = onRemoveSearchHistory,
+                            onClearSearchHistory = onClearSearchHistory,
                             onFilterChange = onFilterChange,
                             onSelectThread = { onSelectThread(it) },
                             onToggleStar = onToggleStar,
@@ -501,6 +507,8 @@ private fun ThreadListPane(
     state: InboxUiState,
     onRefresh: () -> Unit,
     onSearchChange: (String) -> Unit,
+    onRemoveSearchHistory: (String) -> Unit = {},
+    onClearSearchHistory: () -> Unit = {},
     onFilterChange: (InboxFilter) -> Unit,
     onSelectThread: (String) -> Unit,
     onToggleStar: (ThreadSummary) -> Unit,
@@ -536,6 +544,51 @@ private fun ThreadListPane(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         )
+
+        if (state.searchQuery.isBlank() && state.searchHistory.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.History,
+                    contentDescription = stringResource(R.string.recent_searches),
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                state.searchHistory.forEach { term ->
+                    AssistChip(
+                        onClick = { onSearchChange(term) },
+                        label = {
+                            Text(
+                                text = term,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.remove_search_history_item),
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { onRemoveSearchHistory(term) }
+                            )
+                        }
+                    )
+                }
+                TextButton(onClick = onClearSearchHistory) {
+                    Text(
+                        text = stringResource(R.string.clear_search_history),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
 
         Row(
             modifier = Modifier

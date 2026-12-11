@@ -188,4 +188,7 @@
     <string name="diagnostics_rebuilding">再構築中…</string>
     <string name="diagnostics_rebuild_done">検索インデックスを再構築しました（更新 %1$d件 / 計 %2$d会話・%3$d件）</string>
     <string name="export_copied_toast">Markdownをコピーしました (%1$d件)</string>
+    <string name="recent_searches">履歴</string>
+    <string name="clear_search_history">クリア</string>
+    <string name="remove_search_history_item">検索履歴から削除</string>
 </resources>
