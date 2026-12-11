@@ -280,4 +280,7 @@
     <string name="diagnostics_active_devices">Active devices</string>
     <string name="diagnostics_clear_cache">Clear local cache &amp; reset filters</string>
     <string name="diagnostics_cache_cleared">Local cache cleared and filters reset</string>
+    <string name="active_filters_summary">%1$d filter(s) active · %2$d shown</string>
+    <string name="clear_all_filters">Clear filters</string>
+    <string name="empty_filtered_inbox">No threads match the current filters.</string>
 </resources>

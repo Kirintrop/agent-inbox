@@ -275,4 +275,7 @@
     <string name="diagnostics_active_devices">有効な端末数</string>
     <string name="diagnostics_clear_cache">キャッシュ削除＆フィルタ初期化</string>
     <string name="diagnostics_cache_cleared">ローカルキャッシュを削除しフィルタを初期化しました</string>
+    <string name="active_filters_summary">フィルタ %1$d件適用中・%2$d件表示</string>
+    <string name="clear_all_filters">フィルタ解除</string>
+    <string name="empty_filtered_inbox">現在のフィルタ条件に一致するスレッドはありません。</string>
 </resources>

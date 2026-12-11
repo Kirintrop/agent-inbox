@@ -86,6 +86,7 @@ import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -188,6 +189,7 @@ fun InboxScreen(
     onSelectWorkspace: (String?) -> Unit = {},
     onSelectAgent: (String?) -> Unit = {},
     onSortOrderChange: (ThreadSortOrder) -> Unit = {},
+    onClearAllFilters: () -> Unit = {},
     onUpdateThreadLabels: (threadId: String, labels: List<String>) -> Unit = { _, _ -> },
     onBulkMarkRead: (List<String>) -> Unit,
     onBulkArchive: (List<String>) -> Unit,
@@ -381,6 +383,7 @@ fun InboxScreen(
                                     onSelectWorkspace = onSelectWorkspace,
                                     onSelectAgent = onSelectAgent,
                                     onSortOrderChange = onSortOrderChange,
+                                    onClearAllFilters = onClearAllFilters,
                                     onSelectThread = { onSelectThread(it) },
                                     onToggleStar = onToggleStar,
                                     onToggleArchive = handleToggleArchive,
@@ -467,6 +470,7 @@ fun InboxScreen(
                             onSelectWorkspace = onSelectWorkspace,
                             onSelectAgent = onSelectAgent,
                             onSortOrderChange = onSortOrderChange,
+                            onClearAllFilters = onClearAllFilters,
                             onSelectThread = { onSelectThread(it) },
                             onToggleStar = onToggleStar,
                             onToggleArchive = handleToggleArchive,
@@ -557,6 +561,7 @@ private fun ThreadListPane(
     onSelectWorkspace: (String?) -> Unit = {},
     onSelectAgent: (String?) -> Unit = {},
     onSortOrderChange: (ThreadSortOrder) -> Unit = {},
+    onClearAllFilters: () -> Unit = {},
     onSelectThread: (String) -> Unit,
     onToggleStar: (ThreadSummary) -> Unit,
     onToggleArchive: (ThreadSummary) -> Unit,
@@ -572,6 +577,15 @@ private fun ThreadListPane(
     }
     val workspaceStats = remember(state.threads, state.filter) {
         computeWorkspaceStats(state.threads, includeArchived = state.filter == InboxFilter.ARCHIVED)
+    }
+    val activeFilterCount = remember(state.filter, state.searchQuery, state.selectedLabel, state.selectedWorkspace, state.selectedAgent) {
+        countActiveFilters(
+            filter = state.filter,
+            searchQuery = state.searchQuery,
+            selectedLabel = state.selectedLabel,
+            selectedWorkspace = state.selectedWorkspace,
+            selectedAgent = state.selectedAgent
+        )
     }
 
     Column(modifier = modifier) {
@@ -789,6 +803,12 @@ private fun ThreadListPane(
 
         HorizontalDivider()
 
+        ActiveFiltersBanner(
+            activeFilterCount = activeFilterCount,
+            matchedCount = visibleThreads.size,
+            onClearAllFilters = onClearAllFilters
+        )
+
         PullToRefreshBox(
             isRefreshing = state.isLoadingList,
             onRefresh = onRefresh,
@@ -801,10 +821,23 @@ private fun ThreadListPane(
                         .verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(R.string.empty_inbox),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (activeFilterCount > 0) R.string.empty_filtered_inbox else R.string.empty_inbox
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (activeFilterCount > 0) {
+                            OutlinedButton(onClick = onClearAllFilters) {
+                                Text(stringResource(R.string.clear_all_filters))
+                            }
+                        }
+                    }
                 }
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {

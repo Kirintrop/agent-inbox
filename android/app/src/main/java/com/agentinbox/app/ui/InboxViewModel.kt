@@ -780,6 +780,21 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(sortOrder = order) }
     }
 
+    fun clearAllFilters() {
+        searchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                searchQuery = "",
+                searchResults = null,
+                isSearching = false,
+                filter = InboxFilter.ALL,
+                selectedLabel = null,
+                selectedWorkspace = null,
+                selectedAgent = null
+            )
+        }
+    }
+
     fun selectAgent(agent: String?) {
         val normalized = agent?.let { normalizeAgentKey(it) }?.ifEmpty { null }
         _uiState.update { state ->

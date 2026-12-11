@@ -184,6 +184,7 @@ class MainActivity : ComponentActivity() {
                             onSelectWorkspace = { viewModel.selectWorkspace(it) },
                             onSelectAgent = { viewModel.selectAgent(it) },
                             onSortOrderChange = { viewModel.setSortOrder(it) },
+                            onClearAllFilters = { viewModel.clearAllFilters() },
                             onUpdateThreadLabels = { threadId, labels -> viewModel.updateThreadLabels(threadId, labels) },
                             onBulkMarkRead = { viewModel.bulkMarkRead(it) },
                             onBulkArchive = { viewModel.bulkArchive(it) },
