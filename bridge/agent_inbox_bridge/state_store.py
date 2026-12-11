@@ -331,3 +331,27 @@ class StateStore:
             "revoked": True,
             "revoked_at": self._ts_to_iso(revoked_ts),
         }
+
+    def get_health_metrics(self) -> dict:
+        try:
+            db_size_bytes = os.path.getsize(self.db_path) if os.path.exists(self.db_path) else 0
+        except OSError:
+            db_size_bytes = 0
+        now = time.time()
+        with sqlite3.connect(self.db_path) as conn:
+            active_devices = conn.execute(
+                "SELECT COUNT(*) FROM paired_devices WHERE revoked_at IS NULL AND expires_at > ?",
+                (now,),
+            ).fetchone()[0]
+            total_devices = conn.execute(
+                "SELECT COUNT(*) FROM paired_devices"
+            ).fetchone()[0]
+            tracked_thread_states = conn.execute(
+                "SELECT COUNT(*) FROM thread_states"
+            ).fetchone()[0]
+        return {
+            "state_db_size_bytes": int(db_size_bytes),
+            "active_devices": int(active_devices),
+            "total_devices": int(total_devices),
+            "tracked_thread_states": int(tracked_thread_states),
+        }

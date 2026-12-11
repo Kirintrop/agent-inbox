@@ -7,6 +7,7 @@ import socket
 import ipaddress
 import subprocess
 import time
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
@@ -255,6 +256,18 @@ def health():
     hermes_count = len(HermesAdapter.get_threads()) if detected["hermes"]["enabled"] else 0
     enabled_agents = [name for name, info in detected.items() if info["enabled"]]
     search_stats = get_agy_search_index().get_stats()
+    store = get_state_store()
+    store_metrics = store.get_health_metrics()
+    try:
+        disk_path = os.path.dirname(os.path.abspath(store.db_path)) or "."
+        usage = shutil.disk_usage(disk_path)
+        disk_info = {
+            "total_bytes": int(usage.total),
+            "used_bytes": int(usage.used),
+            "free_bytes": int(usage.free),
+        }
+    except OSError:
+        disk_info = {"total_bytes": 0, "used_bytes": 0, "free_bytes": 0}
     return {
         "status": "ok",
         "version": app.version,
@@ -265,6 +278,13 @@ def health():
         "enabled_agents": enabled_agents,
         "total_threads": agy_count + hermes_count,
         "search_index": search_stats,
+        "state_db_size_bytes": store_metrics["state_db_size_bytes"],
+        "active_devices": store_metrics["active_devices"],
+        "total_devices": store_metrics["total_devices"],
+        "tracked_thread_states": store_metrics["tracked_thread_states"],
+        "disk_free_bytes": disk_info["free_bytes"],
+        "disk_total_bytes": disk_info["total_bytes"],
+        "disk": disk_info,
     }
 
 

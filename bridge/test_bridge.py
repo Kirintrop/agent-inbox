@@ -981,3 +981,80 @@ def test_thread_snooze_until_filter_expiry_and_stats(client):
     assert clear_res.status_code == 200
     assert clear_res.json()["snooze_until"] is None
     assert client.get("/api/v1/threads/hermes:h1", headers=headers).json()["snooze_until"] is None
+
+
+def test_health_diagnostics_disk_db_size_and_active_devices(client):
+    res0 = client.get("/api/v1/health")
+    assert res0.status_code == 200
+    body0 = res0.json()
+    assert body0["status"] == "ok"
+    assert isinstance(body0["state_db_size_bytes"], int) and body0["state_db_size_bytes"] > 0
+    assert body0["active_devices"] == 0
+    assert body0["total_devices"] == 0
+    assert body0["tracked_thread_states"] == 0
+    assert isinstance(body0["disk_free_bytes"], int) and body0["disk_free_bytes"] > 0
+    assert isinstance(body0["disk_total_bytes"], int) and body0["disk_total_bytes"] >= body0["disk_free_bytes"]
+    assert body0["disk"]["free_bytes"] == body0["disk_free_bytes"]
+    assert body0["disk"]["total_bytes"] == body0["disk_total_bytes"]
+    assert body0["disk"]["used_bytes"] >= 0
+
+    # Pair 2 devices
+    p1 = client.post("/api/v1/pair/create").json()
+    t1 = client.post(
+        "/api/v1/pair/exchange",
+        json={"pair_token": p1["pair_token"], "device_name": "Phone-A"},
+    ).json()["access_token"]
+    h1 = {"Authorization": f"Bearer {t1}"}
+
+    p2 = client.post("/api/v1/pair/create").json()
+    client.post(
+        "/api/v1/pair/exchange",
+        json={"pair_token": p2["pair_token"], "device_name": "Tablet-B"},
+    )
+
+    body1 = client.get("/api/v1/health").json()
+    assert body1["active_devices"] == 2
+    assert body1["total_devices"] == 2
+
+    # Revoke Tablet-B -> active_devices drops to 1, total_devices remains 2
+    devices = client.get("/api/v1/devices", headers=h1).json()["items"]
+    tablet_id = next(d["device_id"] for d in devices if d["device_name"] == "Tablet-B")
+    assert client.delete(f"/api/v1/devices/{tablet_id}", headers=h1).status_code == 200
+
+    body2 = client.get("/api/v1/health").json()
+    assert body2["active_devices"] == 1
+    assert body2["total_devices"] == 2
+
+    # Mutate a thread state -> tracked_thread_states increments
+    assert client.patch(
+        "/api/v1/threads/hermes:h1/state",
+        json={"pinned": True},
+        headers=h1,
+    ).status_code == 200
+    body3 = client.get("/api/v1/health").json()
+    assert body3["tracked_thread_states"] >= 1
+
+
+def test_is_allowed_pair_ip_boundaries():
+    from agent_inbox_bridge.main import is_allowed_pair_ip
+
+    for allowed in (
+        "testclient",
+        "127.0.0.1",
+        "::1",
+        "100.64.0.1",
+        "100.127.255.254",
+        "fd7a:115c:a1e0::1",
+    ):
+        assert is_allowed_pair_ip(allowed) is True, f"Expected allowed: {allowed}"
+
+    for denied in (
+        None,
+        "",
+        "198.51.100.10",
+        "10.0.0.1",
+        "8.8.8.8",
+        "2001:db8::1",
+        "not-an-ip",
+    ):
+        assert is_allowed_pair_ip(denied) is False, f"Expected denied: {denied}"
