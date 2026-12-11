@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
                             onUpdateThreadNote = { threadId, note -> viewModel.updateThreadNote(threadId, note) },
                             onSelectLabel = { viewModel.selectLabel(it) },
                             onSelectWorkspace = { viewModel.selectWorkspace(it) },
+                            onSelectAgent = { viewModel.selectAgent(it) },
                             onUpdateThreadLabels = { threadId, labels -> viewModel.updateThreadLabels(threadId, labels) },
                             onBulkMarkRead = { viewModel.bulkMarkRead(it) },
                             onBulkArchive = { viewModel.bulkArchive(it) },

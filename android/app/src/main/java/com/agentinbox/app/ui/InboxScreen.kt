@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import com.agentinbox.app.data.LabelStat
+import com.agentinbox.app.data.computeAgentStats
 import com.agentinbox.app.data.computeWorkspaceStats
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -180,6 +181,7 @@ fun InboxScreen(
     onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
     onSelectLabel: (String?) -> Unit = {},
     onSelectWorkspace: (String?) -> Unit = {},
+    onSelectAgent: (String?) -> Unit = {},
     onUpdateThreadLabels: (threadId: String, labels: List<String>) -> Unit = { _, _ -> },
     onBulkMarkRead: (List<String>) -> Unit,
     onBulkArchive: (List<String>) -> Unit,
@@ -370,6 +372,7 @@ fun InboxScreen(
                                     onFilterChange = onFilterChange,
                                     onSelectLabel = onSelectLabel,
                                     onSelectWorkspace = onSelectWorkspace,
+                                    onSelectAgent = onSelectAgent,
                                     onSelectThread = { onSelectThread(it) },
                                     onToggleStar = onToggleStar,
                                     onToggleArchive = handleToggleArchive,
@@ -449,6 +452,7 @@ fun InboxScreen(
                             onFilterChange = onFilterChange,
                             onSelectLabel = onSelectLabel,
                             onSelectWorkspace = onSelectWorkspace,
+                            onSelectAgent = onSelectAgent,
                             onSelectThread = { onSelectThread(it) },
                             onToggleStar = onToggleStar,
                             onToggleArchive = handleToggleArchive,
@@ -532,6 +536,7 @@ private fun ThreadListPane(
     onFilterChange: (InboxFilter) -> Unit,
     onSelectLabel: (String?) -> Unit = {},
     onSelectWorkspace: (String?) -> Unit = {},
+    onSelectAgent: (String?) -> Unit = {},
     onSelectThread: (String) -> Unit,
     onToggleStar: (ThreadSummary) -> Unit,
     onToggleArchive: (ThreadSummary) -> Unit,
@@ -539,8 +544,11 @@ private fun ThreadListPane(
     onBulkArchive: (List<String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val visibleThreads = remember(state.threads, state.searchResults, state.searchQuery, state.filter, state.selectedLabel, state.selectedWorkspace) {
+    val visibleThreads = remember(state.threads, state.searchResults, state.searchQuery, state.filter, state.selectedLabel, state.selectedWorkspace, state.selectedAgent) {
         state.filteredThreads()
+    }
+    val agentStats = remember(state.threads, state.filter) {
+        computeAgentStats(state.threads, includeArchived = state.filter == InboxFilter.ARCHIVED)
     }
     val workspaceStats = remember(state.threads, state.filter) {
         computeWorkspaceStats(state.threads, includeArchived = state.filter == InboxFilter.ARCHIVED)
@@ -654,6 +662,12 @@ private fun ThreadListPane(
                 label = { Text(formatFilterChipLabel(stringResource(R.string.filter_running), stats?.running)) }
             )
         }
+
+        AgentFilterRow(
+            agents = agentStats,
+            selectedAgent = state.selectedAgent,
+            onSelectAgent = onSelectAgent
+        )
 
         LabelFilterRow(
             labels = state.availableLabels,

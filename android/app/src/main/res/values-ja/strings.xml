@@ -252,4 +252,6 @@
     <string name="msg_filter_all">すべて (%1$d)</string>
     <string name="msg_filter_conversation">会話のみ (%1$d)</string>
     <string name="msg_filter_tools">ツール (%1$d)</string>
+    <string name="agent_filter">エージェント</string>
+    <string name="agent_filter_all">すべて</string>
 </resources>

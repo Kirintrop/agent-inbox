@@ -257,4 +257,6 @@
     <string name="msg_filter_all">All (%1$d)</string>
     <string name="msg_filter_conversation">Chat (%1$d)</string>
     <string name="msg_filter_tools">Tools (%1$d)</string>
+    <string name="agent_filter">Agent</string>
+    <string name="agent_filter_all">All agents</string>
 </resources>

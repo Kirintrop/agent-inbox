@@ -29,6 +29,7 @@ import com.agentinbox.app.data.ThreadSummary
 import com.agentinbox.app.data.UnauthorizedException
 import com.agentinbox.app.data.DeviceInfo
 import com.agentinbox.app.data.LabelStat
+import com.agentinbox.app.data.normalizeAgentKey
 import com.agentinbox.app.data.normalizeWorkspacePath
 import com.agentinbox.app.widget.InboxWidget
 import android.net.Uri
@@ -113,7 +114,8 @@ data class InboxUiState(
     val deviceActionMessage: String? = null,
     val availableLabels: List<LabelStat> = emptyList(),
     val selectedLabel: String? = null,
-    val selectedWorkspace: String? = null
+    val selectedWorkspace: String? = null,
+    val selectedAgent: String? = null
 ) {
     fun pendingAttachmentsFor(threadId: String?): List<UploadResponse> {
         return threadId?.let { draftAttachments[it] }.orEmpty()
@@ -152,7 +154,8 @@ data class InboxUiState(
             }
             val matchLabel = selectedLabel == null || t.labels.contains(selectedLabel)
             val matchWorkspace = selectedWorkspace == null || normalizeWorkspacePath(t.workspace) == selectedWorkspace
-            matchFilter && matchLabel && matchWorkspace && matchQuery
+            val matchAgent = selectedAgent == null || normalizeAgentKey(t.agent) == selectedAgent
+            matchFilter && matchLabel && matchWorkspace && matchAgent && matchQuery
         }
     }
 }
@@ -656,6 +659,14 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             val next = if (normalized != null && state.selectedWorkspace == normalized) null else normalized
             state.copy(selectedWorkspace = next)
+        }
+    }
+
+    fun selectAgent(agent: String?) {
+        val normalized = agent?.let { normalizeAgentKey(it) }?.ifEmpty { null }
+        _uiState.update { state ->
+            val next = if (normalized != null && state.selectedAgent == normalized) null else normalized
+            state.copy(selectedAgent = next)
         }
     }
 
@@ -1770,7 +1781,8 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     deviceActionMessage = null,
                     availableLabels = emptyList(),
                     selectedLabel = null,
-                    selectedWorkspace = null
+                    selectedWorkspace = null,
+                    selectedAgent = null
                 )
             }
         }
