@@ -178,6 +178,7 @@ class MainActivity : ComponentActivity() {
                             onTogglePin = { viewModel.togglePin(it) },
                             onRenameThread = { threadId, title -> viewModel.renameThread(threadId, title) },
                             onUpdateThreadNote = { threadId, note -> viewModel.updateThreadNote(threadId, note) },
+                            onUpdateThreadSnooze = { threadId, snoozeUntil -> viewModel.updateThreadSnooze(threadId, snoozeUntil) },
                             onSelectLabel = { viewModel.selectLabel(it) },
                             onSelectWorkspace = { viewModel.selectWorkspace(it) },
                             onSelectAgent = { viewModel.selectAgent(it) },

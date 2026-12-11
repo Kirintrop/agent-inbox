@@ -57,7 +57,7 @@ import java.text.Normalizer
 
 const val NEW_SESSION_THREAD_ID = "__new_session__"
 
-enum class InboxFilter { ALL, UNREAD, STARRED, ARCHIVED, PINNED, RUNNING }
+enum class InboxFilter { ALL, UNREAD, STARRED, ARCHIVED, PINNED, RUNNING, SNOOZED }
 
 data class InboxUiState(
     val isInitializing: Boolean = true,
@@ -135,13 +135,15 @@ data class InboxUiState(
         }
         val includeArchivedInAll = trimmed.isNotEmpty()
         return source.filter { t ->
+            val isSnoozed = isThreadSnoozed(t.snoozeUntil)
             val matchFilter = when (filter) {
-                InboxFilter.ALL -> includeArchivedInAll || !t.archived
-                InboxFilter.UNREAD -> !t.archived && t.unread
+                InboxFilter.ALL -> includeArchivedInAll || (!t.archived && !isSnoozed)
+                InboxFilter.UNREAD -> !t.archived && !isSnoozed && t.unread
                 InboxFilter.STARRED -> !t.archived && t.starred
                 InboxFilter.ARCHIVED -> t.archived
                 InboxFilter.PINNED -> !t.archived && t.pinned
                 InboxFilter.RUNNING -> !t.archived && t.status == "running"
+                InboxFilter.SNOOZED -> !t.archived && isSnoozed
             }
             val matchQuery = if (terms.isEmpty()) {
                 true
@@ -626,6 +628,10 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         applyStatePatch(threadId, ThreadStatePatch(note = note.trim()))
     }
 
+    fun updateThreadSnooze(threadId: String, snoozeUntil: String) {
+        applyStatePatch(threadId, ThreadStatePatch(snoozeUntil = snoozeUntil.trim()))
+    }
+
     fun refreshLabels() {
         val auth = _uiState.value.auth ?: return
         viewModelScope.launch {
@@ -1049,9 +1055,10 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                             archived = updated.archived,
                             labels = updated.labels,
                             pinned = updated.pinned,
-                            customTitle = updated.customTitle,
-                            note = updated.note
-                        )
+                                customTitle = updated.customTitle,
+                                note = updated.note,
+                                snoozeUntil = updated.snoozeUntil
+                            )
                     } else d
                 }
                 _uiState.update {

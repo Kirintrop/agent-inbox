@@ -69,6 +69,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.automirrored.filled.Label
@@ -179,6 +180,7 @@ fun InboxScreen(
     onTogglePin: (ThreadSummary) -> Unit,
     onRenameThread: (threadId: String, title: String) -> Unit,
     onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
+    onUpdateThreadSnooze: (threadId: String, snoozeUntil: String) -> Unit = { _, _ -> },
     onSelectLabel: (String?) -> Unit = {},
     onSelectWorkspace: (String?) -> Unit = {},
     onSelectAgent: (String?) -> Unit = {},
@@ -418,6 +420,7 @@ fun InboxScreen(
                                 onTogglePin = onTogglePin,
                                 onRenameThread = onRenameThread,
                                 onUpdateThreadNote = onUpdateThreadNote,
+                                onUpdateThreadSnooze = onUpdateThreadSnooze,
                                 availableLabels = state.availableLabels,
                                 onUpdateThreadLabels = onUpdateThreadLabels,
                                 onExportThread = onExportThread,
@@ -481,42 +484,43 @@ fun InboxScreen(
                             )
                         }
                         else -> {
-                            ThreadDetailPane(
-                                detail = state.selectedDetail,
-                                initialSearchQuery = state.searchQuery,
-                                replyText = state.selectedDetail?.id?.let { state.drafts[it] }.orEmpty(),
-                                onReplyTextChange = { text -> state.selectedDetail?.id?.let { id -> onDraftChange(id, text) } },
-                                isLoading = state.isLoadingDetail,
-                                isSendingReply = state.isSendingReply,
-                                isCancelling = state.isCancelling,
-                                isRewinding = state.isRewinding,
-                                isExportingThread = state.isExportingThread,
-                                onToggleStar = onToggleStar,
-                                onToggleUnread = onToggleUnread,
-                                onToggleArchive = handleToggleArchive,
-                                onTogglePin = onTogglePin,
-                                onRenameThread = onRenameThread,
-                                onUpdateThreadNote = onUpdateThreadNote,
-                                availableLabels = state.availableLabels,
-                                onUpdateThreadLabels = onUpdateThreadLabels,
-                                onExportThread = onExportThread,
-                                onSendReply = onSendReply,
-                                onCancelRun = onCancelRun,
-                                onRewindMessage = onRewindMessage,
-                                onReload = onReloadThread,
-                                onNewSession = onOpenNewSession,
-                                shortcuts = state.settings.shortcuts,
-                                shortcutsPerRow = state.settings.shortcutsPerRow,
-                                pendingAttachments = state.pendingAttachmentsFor(state.selectedDetail?.id),
-                                isUploadingAttachment = state.isUploadingAttachment,
-                                onUpdateShortcuts = onUpdateShortcuts,
-                                onSelectPreviousSession = onSelectPreviousSession,
-                                onSelectNextSession = onSelectNextSession,
-                                onUploadAttachment = onUploadAttachment,
-                                onRemoveAttachment = onRemoveAttachment,
-                                auth = state.auth,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                        ThreadDetailPane(
+                            detail = state.selectedDetail,
+                            initialSearchQuery = state.searchQuery,
+                            replyText = state.selectedDetail?.id?.let { state.drafts[it] }.orEmpty(),
+                            onReplyTextChange = { text -> state.selectedDetail?.id?.let { id -> onDraftChange(id, text) } },
+                            isLoading = state.isLoadingDetail,
+                            isSendingReply = state.isSendingReply,
+                            isCancelling = state.isCancelling,
+                            isRewinding = state.isRewinding,
+                            isExportingThread = state.isExportingThread,
+                            onToggleStar = onToggleStar,
+                            onToggleUnread = onToggleUnread,
+                            onToggleArchive = handleToggleArchive,
+                            onTogglePin = onTogglePin,
+                            onRenameThread = onRenameThread,
+                            onUpdateThreadNote = onUpdateThreadNote,
+                            onUpdateThreadSnooze = onUpdateThreadSnooze,
+                            availableLabels = state.availableLabels,
+                            onUpdateThreadLabels = onUpdateThreadLabels,
+                            onExportThread = onExportThread,
+                            onSendReply = onSendReply,
+                            onCancelRun = onCancelRun,
+                            onRewindMessage = onRewindMessage,
+                            onReload = onReloadThread,
+                            onNewSession = onOpenNewSession,
+                            shortcuts = state.settings.shortcuts,
+                            shortcutsPerRow = state.settings.shortcutsPerRow,
+                            pendingAttachments = state.pendingAttachmentsFor(state.selectedDetail?.id),
+                            isUploadingAttachment = state.isUploadingAttachment,
+                            onUpdateShortcuts = onUpdateShortcuts,
+                            onSelectPreviousSession = onSelectPreviousSession,
+                            onSelectNextSession = onSelectNextSession,
+                            onUploadAttachment = onUploadAttachment,
+                            onRemoveAttachment = onRemoveAttachment,
+                            auth = state.auth,
+                            modifier = Modifier.fillMaxSize()
+                        )
                         }
                     }
                 }
@@ -660,6 +664,11 @@ private fun ThreadListPane(
                 selected = state.filter == InboxFilter.RUNNING,
                 onClick = { onFilterChange(InboxFilter.RUNNING) },
                 label = { Text(formatFilterChipLabel(stringResource(R.string.filter_running), stats?.running)) }
+            )
+            FilterChip(
+                selected = state.filter == InboxFilter.SNOOZED,
+                onClick = { onFilterChange(InboxFilter.SNOOZED) },
+                label = { Text(formatFilterChipLabel(stringResource(R.string.filter_snoozed), stats?.snoozed)) }
             )
         }
 
@@ -995,6 +1004,7 @@ private fun ThreadDetailPane(
     onTogglePin: (ThreadSummary) -> Unit,
     onRenameThread: (threadId: String, title: String) -> Unit,
     onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
+    onUpdateThreadSnooze: (threadId: String, snoozeUntil: String) -> Unit = { _, _ -> },
     availableLabels: List<LabelStat> = emptyList(),
     onUpdateThreadLabels: (threadId: String, labels: List<String>) -> Unit = { _, _ -> },
     onExportThread: (threadId: String, includeThinking: Boolean, includeTools: Boolean, onExported: (ThreadExportResponse) -> Unit) -> Unit,
@@ -1098,6 +1108,21 @@ private fun ThreadDetailPane(
     var showExportDialog by remember(detail.id) { mutableStateOf(false) }
     var showNoteDialog by remember(detail.id) { mutableStateOf(false) }
     var showLabelsDialog by remember(detail.id) { mutableStateOf(false) }
+    var showSnoozeDialog by remember(detail.id) { mutableStateOf(false) }
+    if (showSnoozeDialog) {
+        ThreadSnoozeDialog(
+            currentSnoozeUntil = detail.snoozeUntil,
+            onDismiss = { showSnoozeDialog = false },
+            onSelectSnoozeUntil = { until ->
+                onUpdateThreadSnooze(detail.id, until)
+                showSnoozeDialog = false
+            },
+            onClearSnooze = {
+                onUpdateThreadSnooze(detail.id, "")
+                showSnoozeDialog = false
+            }
+        )
+    }
     if (showLabelsDialog) {
         ThreadLabelsDialog(
             currentLabels = detail.labels,
@@ -1243,6 +1268,16 @@ private fun ThreadDetailPane(
                     )
                 }
                 IconButton(
+                    onClick = { showSnoozeDialog = true },
+                    enabled = !detail.id.startsWith("pending-new-")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Snooze,
+                        contentDescription = stringResource(R.string.thread_snooze),
+                        tint = if (isThreadSnoozed(detail.snoozeUntil)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
                     onClick = { showLabelsDialog = true },
                     enabled = !detail.id.startsWith("pending-new-")
                 ) {
@@ -1278,6 +1313,13 @@ private fun ThreadDetailPane(
                     )
                 }
             }
+        }
+        val activeSnoozeUntil = detail.snoozeUntil
+        if (activeSnoozeUntil != null && isThreadSnoozed(activeSnoozeUntil)) {
+            ThreadSnoozeBanner(
+                snoozeUntil = activeSnoozeUntil,
+                onClick = { showSnoozeDialog = true }
+            )
         }
         if (detail.labels.isNotEmpty()) {
             ThreadLabelsBar(

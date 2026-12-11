@@ -25,7 +25,9 @@ data class ThreadSummary(
     val pinned: Boolean = false,
     @SerialName("custom_title")
     val customTitle: String? = null,
-    val note: String? = null
+    val note: String? = null,
+    @SerialName("snooze_until")
+    val snoozeUntil: String? = null
 )
 
 @Serializable
@@ -62,6 +64,8 @@ data class ThreadDetail(
     @SerialName("custom_title")
     val customTitle: String? = null,
     val note: String? = null,
+    @SerialName("snooze_until")
+    val snoozeUntil: String? = null,
     val messages: List<ThreadMessage> = emptyList()
 )
 
@@ -95,7 +99,9 @@ data class ThreadStatePatch(
     val pinned: Boolean? = null,
     @SerialName("custom_title")
     val customTitle: String? = null,
-    val note: String? = null
+    val note: String? = null,
+    @SerialName("snooze_until")
+    val snoozeUntil: String? = null
 )
 
 @Serializable
@@ -405,6 +411,7 @@ data class ThreadStatsResponse(
     val pinned: Int = 0,
     val starred: Int = 0,
     val running: Int = 0,
+    val snoozed: Int = 0,
     @SerialName("by_agent")
     val byAgent: Map<String, Int> = emptyMap()
 )
