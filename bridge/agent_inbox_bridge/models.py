@@ -235,6 +235,30 @@ class ThreadStatsResponse(BaseModel):
     by_agent: dict[str, int]
 
 
+class DeviceInfo(BaseModel):
+    device_id: str
+    device_name: str
+    sub: str = "mobile"
+    created_at: str
+    expires_at: str
+    last_seen_at: Optional[str] = None
+    revoked: bool = False
+    revoked_at: Optional[str] = None
+    is_current: bool = False
+
+
+class DeviceListResponse(BaseModel):
+    items: list[DeviceInfo]
+    total: int
+
+
+class DeviceRevokeResponse(BaseModel):
+    device_id: str
+    device_name: str
+    revoked: bool
+    revoked_at: str
+
+
 class UploadItem(BaseModel):
     filename: str
     path: str

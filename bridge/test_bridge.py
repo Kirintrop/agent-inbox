@@ -827,3 +827,81 @@ def test_list_stale_threads_excludes_pinned_and_starred(client):
     # Explicitly setting exclude_pinned=false includes it again
     res_include_pin = client.get("/api/v1/threads/stale?days=0&exclude_pinned=false", headers=headers).json()
     assert "hermes:h1" in [item["id"] for item in res_include_pin["items"]]
+
+
+def test_devices_list_revoke_and_legacy_jwt_compat(client):
+    import jwt as pyjwt
+    from agent_inbox_bridge.state_store import StateStore
+
+    # Unauthenticated requests must return 401
+    assert client.get("/api/v1/devices").status_code == 401
+    assert client.delete("/api/v1/devices/unknown").status_code == 401
+
+    # Pair two devices
+    p1 = client.post("/api/v1/pair/create").json()
+    t1 = client.post(
+        "/api/v1/pair/exchange",
+        json={"pair_token": p1["pair_token"], "device_name": "Pixel-9"},
+    ).json()["access_token"]
+    h1 = {"Authorization": f"Bearer {t1}"}
+
+    p2 = client.post("/api/v1/pair/create").json()
+    t2 = client.post(
+        "/api/v1/pair/exchange",
+        json={"pair_token": p2["pair_token"], "device_name": "Tablet-S9"},
+    ).json()["access_token"]
+    h2 = {"Authorization": f"Bearer {t2}"}
+
+    # List devices as Pixel-9
+    res = client.get("/api/v1/devices", headers=h1)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["total"] == 2
+    by_name = {d["device_name"]: d for d in body["items"]}
+    assert by_name["Pixel-9"]["is_current"] is True
+    assert by_name["Tablet-S9"]["is_current"] is False
+    assert by_name["Pixel-9"]["revoked"] is False
+    assert by_name["Tablet-S9"]["revoked"] is False
+
+    tablet_id = by_name["Tablet-S9"]["device_id"]
+
+    # Revoke Tablet-S9 from Pixel-9
+    rev = client.delete(f"/api/v1/devices/{tablet_id}", headers=h1)
+    assert rev.status_code == 200
+    rev_body = rev.json()
+    assert rev_body["device_id"] == tablet_id
+    assert rev_body["device_name"] == "Tablet-S9"
+    assert rev_body["revoked"] is True
+    assert rev_body["revoked_at"]
+
+    # Revoked device token is rejected immediately
+    assert client.get("/api/v1/threads", headers=h2).status_code == 401
+    assert client.get("/api/v1/devices", headers=h2).status_code == 401
+
+    # Active device token still works
+    res_active = client.get("/api/v1/devices", headers=h1)
+    assert res_active.status_code == 200
+    assert res_active.json()["total"] == 1
+    assert res_active.json()["items"][0]["device_name"] == "Pixel-9"
+
+    # include_revoked=true returns both devices
+    res_all = client.get("/api/v1/devices?include_revoked=true", headers=h1)
+    assert res_all.status_code == 200
+    assert res_all.json()["total"] == 2
+    all_by_name = {d["device_name"]: d for d in res_all.json()["items"]}
+    assert all_by_name["Tablet-S9"]["revoked"] is True
+    assert all_by_name["Tablet-S9"]["revoked_at"] is not None
+
+    # Revoke non-existent device returns 404
+    assert client.delete("/api/v1/devices/does-not-exist", headers=h1).status_code == 404
+
+    # Backward compatibility: legacy JWT without jti claim still authenticates
+    store = StateStore()
+    secret = store._get_config_value("jwt_secret")
+    legacy_token = pyjwt.encode(
+        {"sub": "mobile", "device": "LegacyPhone", "exp": int(time.time()) + 3600},
+        secret,
+        algorithm="HS256",
+    )
+    legacy_res = client.get("/api/v1/devices", headers={"Authorization": f"Bearer {legacy_token}"})
+    assert legacy_res.status_code == 200

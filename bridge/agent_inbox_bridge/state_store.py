@@ -38,6 +38,17 @@ class StateStore:
                 )
             ''')
             conn.execute('''
+                CREATE TABLE IF NOT EXISTS paired_devices (
+                    device_id TEXT PRIMARY KEY,
+                    device_name TEXT NOT NULL,
+                    sub TEXT NOT NULL DEFAULT 'mobile',
+                    created_at REAL NOT NULL,
+                    expires_at REAL NOT NULL,
+                    last_seen_at REAL,
+                    revoked_at REAL
+                )
+            ''')
+            conn.execute('''
                 CREATE TABLE IF NOT EXISTS thread_states (
                     thread_id TEXT PRIMARY KEY,
                     unread INTEGER,
@@ -84,22 +95,50 @@ class StateStore:
 
     def generate_jwt(self, sub: str = "mobile", device_name: str = "Android") -> tuple[str, str]:
         secret = self._get_config_value("jwt_secret")
-        exp = int(time.time()) + 365 * 24 * 3600
+        now = time.time()
+        exp = int(now) + 365 * 24 * 3600
+        device_id = secrets.token_urlsafe(16)
         payload = {
             "sub": sub,
             "device": device_name,
-            "exp": exp
+            "jti": device_id,
+            "exp": exp,
         }
         token = jwt.encode(payload, secret, algorithm="HS256")
         expires_at = datetime.fromtimestamp(exp, tz=timezone.utc).isoformat()
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO paired_devices (device_id, device_name, sub, created_at, expires_at, last_seen_at, revoked_at)
+                VALUES (?, ?, ?, ?, ?, ?, NULL)
+                """,
+                (device_id, device_name, sub, now, float(exp), now),
+            )
         return (token, expires_at)
 
     def validate_jwt(self, token: str) -> dict:
         secret = self._get_config_value("jwt_secret")
         try:
-            return jwt.decode(token, secret, algorithms=["HS256"])
+            payload = jwt.decode(token, secret, algorithms=["HS256"])
         except Exception:
             return None
+        jti = payload.get("jti")
+        if jti:
+            now = time.time()
+            with sqlite3.connect(self.db_path) as conn:
+                row = conn.execute(
+                    "SELECT revoked_at, last_seen_at FROM paired_devices WHERE device_id = ?",
+                    (jti,),
+                ).fetchone()
+                if not row or row[0] is not None:
+                    return None
+                last_seen = row[1]
+                if last_seen is None or (now - last_seen) >= 60:
+                    conn.execute(
+                        "UPDATE paired_devices SET last_seen_at = ? WHERE device_id = ?",
+                        (now, jti),
+                    )
+        return payload
 
     def _get_config_value(self, key: str) -> str:
         with sqlite3.connect(self.db_path) as conn:
@@ -226,3 +265,55 @@ class StateStore:
                 (encoded,),
             )
         return payload
+
+    @staticmethod
+    def _ts_to_iso(ts: float | None) -> str | None:
+        if ts is None:
+            return None
+        return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+
+    def list_devices(self, include_revoked: bool = False) -> list[dict]:
+        query = (
+            "SELECT device_id, device_name, sub, created_at, expires_at, last_seen_at, revoked_at "
+            "FROM paired_devices"
+        )
+        if not include_revoked:
+            query += " WHERE revoked_at IS NULL"
+        query += " ORDER BY created_at DESC"
+        with sqlite3.connect(self.db_path) as conn:
+            rows = conn.execute(query).fetchall()
+        devices = []
+        for device_id, device_name, sub, created_at, expires_at, last_seen_at, revoked_at in rows:
+            devices.append({
+                "device_id": device_id,
+                "device_name": device_name,
+                "sub": sub,
+                "created_at": self._ts_to_iso(created_at),
+                "expires_at": self._ts_to_iso(expires_at),
+                "last_seen_at": self._ts_to_iso(last_seen_at),
+                "revoked": revoked_at is not None,
+                "revoked_at": self._ts_to_iso(revoked_at),
+            })
+        return devices
+
+    def revoke_device(self, device_id: str) -> dict | None:
+        with sqlite3.connect(self.db_path) as conn:
+            row = conn.execute(
+                "SELECT device_name, revoked_at FROM paired_devices WHERE device_id = ?",
+                (device_id,),
+            ).fetchone()
+            if not row:
+                return None
+            device_name, existing_revoked_at = row
+            revoked_ts = existing_revoked_at if existing_revoked_at is not None else time.time()
+            if existing_revoked_at is None:
+                conn.execute(
+                    "UPDATE paired_devices SET revoked_at = ? WHERE device_id = ?",
+                    (revoked_ts, device_id),
+                )
+        return {
+            "device_id": device_id,
+            "device_name": device_name,
+            "revoked": True,
+            "revoked_at": self._ts_to_iso(revoked_ts),
+        }

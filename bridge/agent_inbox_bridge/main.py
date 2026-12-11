@@ -51,6 +51,9 @@ from .models import (
     UploadItem,
     UploadListResponse,
     UploadResponse,
+    DeviceInfo,
+    DeviceListResponse,
+    DeviceRevokeResponse,
 )
 from .detector import detect_agents, get_enabled_agents
 from .search_index import get_agy_search_index, search_threads
@@ -1120,3 +1123,27 @@ def get_thread_stats(_auth=Depends(authenticate_user)):
         running=running,
         by_agent=by_agent,
     )
+
+
+@app.get("/api/v1/devices", response_model=DeviceListResponse)
+def list_devices(include_revoked: bool = False, auth=Depends(authenticate_user)):
+    store = get_state_store()
+    current_jti = auth.get("jti") if isinstance(auth, dict) else None
+    raw_devices = store.list_devices(include_revoked=include_revoked)
+    items = [
+        DeviceInfo(
+            **d,
+            is_current=bool(current_jti and d["device_id"] == current_jti),
+        )
+        for d in raw_devices
+    ]
+    return DeviceListResponse(items=items, total=len(items))
+
+
+@app.delete("/api/v1/devices/{device_id}", response_model=DeviceRevokeResponse)
+def revoke_device(device_id: str, _auth=Depends(authenticate_user)):
+    store = get_state_store()
+    result = store.revoke_device(device_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="Device not found")
+    return DeviceRevokeResponse(**result)
