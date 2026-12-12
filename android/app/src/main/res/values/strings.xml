@@ -50,6 +50,9 @@
     <string name="exec_policy_yolo">Full</string>
     <string name="exec_policy_standard">Standard</string>
     <string name="exec_policy_readonly">Read-only</string>
+    <!-- 一覧行バッジ（yolo 以外だけ出す短縮表記） -->
+    <string name="exec_policy_badge_standard">Restricted</string>
+    <string name="exec_policy_badge_readonly">Read-only</string>
     <string name="new_session_workspace_hint">Workspace path (optional)</string>
     <string name="start_session">Start</string>
     <string name="session_started">New session started</string>

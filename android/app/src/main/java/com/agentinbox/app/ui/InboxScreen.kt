@@ -966,6 +966,7 @@ private fun ThreadListRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AgentBadge(agent = thread.agent)
+            ExecPolicyBadge(policy = thread.execPolicy)
             if (thread.pinned) {
                 Icon(
                     imageVector = Icons.Default.PushPin,

@@ -22,7 +22,53 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.agentinbox.app.R
+import com.agentinbox.app.data.EXEC_POLICY_READONLY
+import com.agentinbox.app.data.EXEC_POLICY_STANDARD
 import com.agentinbox.app.data.ThreadSummary
+import com.agentinbox.app.data.normalizeExecPolicy
+
+/**
+ * 一覧に出す exec_policy バッジの種別。yolo（既定の全権限）は誤操作の心配が無いので null。
+ */
+fun execPolicyBadgeKind(policy: String?): String? = when (normalizeExecPolicy(policy)) {
+    EXEC_POLICY_STANDARD -> EXEC_POLICY_STANDARD
+    EXEC_POLICY_READONLY -> EXEC_POLICY_READONLY
+    else -> null
+}
+
+/** バッジ種別 -> 表示文字列リソース。 */
+fun execPolicyBadgeLabelRes(kind: String): Int =
+    if (kind == EXEC_POLICY_READONLY) R.string.exec_policy_badge_readonly else R.string.exec_policy_badge_standard
+
+/** 一覧行に出す小さなポリシーバッジ。yolo のときは何も描かない。 */
+@Composable
+fun ExecPolicyBadge(
+    policy: String?,
+    modifier: Modifier = Modifier
+) {
+    val kind = execPolicyBadgeKind(policy) ?: return
+    val readonly = kind == EXEC_POLICY_READONLY
+    val container = if (readonly) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.tertiaryContainer
+    }
+    val content = if (readonly) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onTertiaryContainer
+    }
+    val labelRes = execPolicyBadgeLabelRes(kind)
+
+    Surface(color = container, shape = RoundedCornerShape(4.dp), modifier = modifier) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelSmall,
+            color = content,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+    }
+}
 
 fun visibleRowLabels(
     labels: List<String>,
