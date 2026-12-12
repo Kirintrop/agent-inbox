@@ -47,9 +47,12 @@
 - [x] **B48 (android) ポリシー選択UI**: 新規セッション作成画面とスレッド詳細（返信ショートカットバー）に3択を追加。
   現在値を表示し、変更は `PATCH /state` で即時保存。strings.xml 日英。
 - [x] **B49 (android) 一覧でのポリシー可視化**: `yolo` 以外のスレッドに小さなバッジ（「制限」「読取専用」）。誤操作防止。
-- [ ] **B50 (android) 通知基盤**: `POST_NOTIFICATIONS` 権限、通知チャンネル、WorkManager の定期ワーカー（最短15分間隔）で
+- [x] **B50 (android) 通知基盤**: `POST_NOTIFICATIONS` 権限、通知チャンネル、WorkManager の定期ワーカー（最短15分間隔）で
   `GET /api/v1/runs` を叩き、前回観測以降に終了した run を通知。タップで該当スレッドを開く（PendingIntent）。
   アプリが前面の時は通知しない。設定でON/OFF。
+  - 実装メモ: `/api/v1/runs` は実行中のみ返すため、「前回観測時に実行中→今回消えた」スレッドを終了候補として
+    `GET /threads/{id}/run` で確定する方式にした（差分APIは B51 の担当なので触らない）。
+    ポーリング間隔より短く start→finish した run は観測できず通知されない（B51 で解消する既知の制約）。
 - [ ] **B51 (bridge) 通知用の差分API**: `GET /api/v1/runs?since=<epoch>&finished_only=true` を追加。
   返信ログやDBを増やさず、既存 `_last_runs` をフィルタするだけ。pytest 追加。
 - [ ] **B52 (bridge) 実行中キュー**: `POST /api/v1/threads/{id}/queue`（本文）、`GET /api/v1/threads/{id}/queue`、`DELETE .../queue/{item_id}`。
@@ -58,7 +61,20 @@
 - [ ] **B53 (android) キューUI**: 実行中に送信すると「キューに追加」になり、残件数を表示。取り消し可。
 - [ ] **B54 統合実測**: 隔離bridge(:8766)で、実行中に2件積む→順に走る→通知対象になる、を実ログで示す。
   ポリシー3種で実際に渡る argv を実測して docs に表で残す。
-- [ ] **B55 リリース**: APK ビルド（versionCode 自動採番）→ push → GitHub Release（`android/release_github.sh`）→ 検証。
+- [ ] **B55 (bridge) キューの再起動耐性**: キューを sqlite に永続化し、bridge 再起動後も残る。実行中 run が消えた場合は
+  `stale` としてキュー先頭を再 dispatch する。pytest 追加。
+- [ ] **B56 (bridge) 未テストルートの実テスト**: `/threads/{id}`、`/threads/{id}/state`、`/messages`、`/export`、`/rewind`、
+  `/cancel`、`/devices/{id}`、`/labels/{label}`、`/uploads/{filename}`、`/app/version`、`/app/apk` を実HTTP（TestClient）で叩く回帰テストを追加。
+- [ ] **B57 (android) 通知の精度と省電力**: 通知の重複抑止（run の finished_at で一意化）、画面ON中は通知しない、
+  ポーリング間隔の調整（実行中のみ短く）、Doze 中の挙動を実測して docs に残す。
+- [ ] **B58 実端末E2E**: adb 経由で実機（S21 か 11T Pro）に入れて、ポリシー選択→標準で返信→危険コマンドが拒否される、
+  完了通知が届く、キューに積んで順次実行される、を実操作で確認し、スクショとログを docs に残す。
+- [ ] **B59 一覧の性能実測**: 実DBコピー（317状態行/2384スレッド）で `GET /threads` の p50/p95 を計測し、
+  ボトルネックを特定して改善。前後の数値を docs に残す。
+- [ ] **B60 セキュリティ監査**: 認証必須エンドポイントの棚卸し（未認証で 200 を返すルートが無いこと）、
+  ペアリングトークンのTTL・失効、`/pair` のIP制限、コマンドインジェクション（query-file 経由）をテストで固定。
+- [ ] **B61 ドキュメント整備**: README/ARCHITECTURE に exec_policy・通知・キューの仕様を追記。運用（停止・再開・トラブル時）も書く。
+- [ ] **B62 リリース**: APK ビルド（versionCode 自動採番）→ push → GitHub Release（`android/release_github.sh`）→ 検証。
 
 ## 禁止事項（昨日の反省）
 

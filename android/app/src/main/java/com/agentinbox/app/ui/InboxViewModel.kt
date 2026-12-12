@@ -1573,6 +1573,12 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateNotifyOnRunFinished(enabled: Boolean) {
+        viewModelScope.launch {
+            store.saveNotifyOnRunFinished(enabled)
+        }
+    }
+
     fun updateSnippetMaxLines(lines: Int) {
         viewModelScope.launch {
             store.saveSnippetMaxLines(lines)

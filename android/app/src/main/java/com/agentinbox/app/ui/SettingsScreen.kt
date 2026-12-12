@@ -68,6 +68,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onShowThreadAvatarsChange: (Boolean) -> Unit,
+    onNotifyOnRunFinishedChange: (Boolean) -> Unit,
     onSnippetMaxLinesChange: (Int) -> Unit,
     onDefaultAgentChange: (String) -> Unit,
     onDefaultWorkspaceChange: (String) -> Unit,
@@ -328,6 +329,30 @@ fun SettingsScreen(
                         Switch(
                             checked = state.settings.showThreadAvatars,
                             onCheckedChange = onShowThreadAvatarsChange
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_notify_runs),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_notify_runs_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = state.settings.notifyOnRunFinished,
+                            onCheckedChange = onNotifyOnRunFinishedChange
                         )
                     }
 

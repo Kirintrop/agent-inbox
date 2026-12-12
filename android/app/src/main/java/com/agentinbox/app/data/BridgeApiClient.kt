@@ -359,6 +359,25 @@ object BridgeApiClient {
         json.decodeFromString(ThreadCancelResponse.serializer(), body)
     }
 
+    suspend fun getActiveRuns(
+        baseUrl: String,
+        accessToken: String,
+        tailLines: Int = 0
+    ): ActiveRunsResponse = withContext(Dispatchers.IO) {
+        val base = "${normalizeBaseUrl(baseUrl)}/api/v1/runs".toHttpUrlOrNull()
+            ?: throw ApiException(0, "Invalid base URL: $baseUrl")
+        val url = base.newBuilder()
+            .addQueryParameter("tail", tailLines.toString())
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(ActiveRunsResponse.serializer(), body)
+    }
+
     suspend fun getThreadRun(
         baseUrl: String,
         accessToken: String,

@@ -531,6 +531,13 @@ data class ThreadRunStatus(
     fun failed(): Boolean = !running && exitCode != null && exitCode != 0
 }
 
+@Serializable
+@SerialName("ActiveRunsResponse")
+data class ActiveRunsResponse(
+    val runs: List<ThreadRunStatus> = emptyList(),
+    val total: Int = 0
+)
+
 /** 終了済み run のカードを表示しておく時間（実行中は常に表示）。 */
 const val RUN_FINISHED_VISIBLE_MS = 120_000L
 

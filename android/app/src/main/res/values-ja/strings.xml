@@ -79,6 +79,14 @@
     <string name="settings_theme_dark">ダーク</string>
     <string name="settings_show_avatars">丸アイコンを表示</string>
     <string name="settings_show_avatars_desc">スレッド一覧の左端に丸いエージェントアイコンを表示する</string>
+    <string name="settings_notify_runs">実行完了を通知</string>
+    <string name="settings_notify_runs_desc">アプリが背面のときにエージェントの実行が終わったら通知する（15分ごとに確認）</string>
+    <string name="run_notification_channel">エージェント実行</string>
+    <string name="run_notification_channel_desc">エージェント実行の完了・失敗を通知する</string>
+    <string name="run_notification_finished_title">エージェント完了</string>
+    <string name="run_notification_finished_text">%1$s · %2$s</string>
+    <string name="run_notification_failed_title">エージェント失敗</string>
+    <string name="run_notification_failed_text">%1$s · %2$s（終了コード %3$d）</string>
     <string name="settings_snippet_lines">プレビュー行数</string>
     <string name="settings_section_defaults">新規セッションの既定値</string>
     <string name="settings_default_agent">既定のエージェント</string>

@@ -80,6 +80,14 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_show_avatars">Show round agent icons</string>
     <string name="settings_show_avatars_desc">Display circular agent avatars on the thread list</string>
+    <string name="settings_notify_runs">Notify when a run finishes</string>
+    <string name="settings_notify_runs_desc">Show a notification when an agent finishes while the app is in the background (checked every 15 minutes)</string>
+    <string name="run_notification_channel">Agent runs</string>
+    <string name="run_notification_channel_desc">Finished or failed agent runs</string>
+    <string name="run_notification_finished_title">Agent finished</string>
+    <string name="run_notification_finished_text">%1$s · %2$s</string>
+    <string name="run_notification_failed_title">Agent failed</string>
+    <string name="run_notification_failed_text">%1$s · %2$s (exit %3$d)</string>
     <string name="settings_snippet_lines">Preview lines</string>
     <string name="settings_section_defaults">New Session Defaults</string>
     <string name="settings_default_agent">Default Agent</string>

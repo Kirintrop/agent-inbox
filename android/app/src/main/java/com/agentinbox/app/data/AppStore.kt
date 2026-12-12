@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +31,14 @@ data class AppSettings(
     val defaultWorkspace: String = "",
     val shortcuts: List<ReplyShortcut> = defaultReplyShortcuts(),
     val shortcutsPerRow: Int = 6,
-    val savedWorkspaces: List<SavedWorkspace> = emptyList()
+    val savedWorkspaces: List<SavedWorkspace> = emptyList(),
+    val notifyOnRunFinished: Boolean = true
+)
+
+/** 通知ワーカーの前回観測状態（実行中スレッドと、通知済み終了時刻）。 */
+data class RunWatchSnapshot(
+    val activeThreadIds: Set<String> = emptySet(),
+    val finishedWatermark: Long = 0L
 )
 
 class AppStore(private val context: Context) {
@@ -52,6 +60,9 @@ class AppStore(private val context: Context) {
         private val KEY_THREAD_DRAFTS = stringPreferencesKey("thread_drafts_json")
         private val KEY_SAVED_WORKSPACES = stringPreferencesKey("saved_workspaces_json")
         private val KEY_SEARCH_HISTORY = stringPreferencesKey("search_history_json")
+        private val KEY_NOTIFY_RUN_FINISHED = booleanPreferencesKey("notify_run_finished")
+        private val KEY_RUN_WATCH_ACTIVE = stringPreferencesKey("run_watch_active_ids_json")
+        private val KEY_RUN_WATCH_WATERMARK = longPreferencesKey("run_watch_watermark")
     }
 
     val authFlow: Flow<AuthConfig?> = dataStore.data.map { prefs ->
@@ -99,6 +110,7 @@ class AppStore(private val context: Context) {
             }.getOrDefault(defaultReplyShortcuts())
         }
         val perRow = (prefs[KEY_SHORTCUTS_PER_ROW] ?: 6).coerceIn(2, 8)
+        val notifyOnRunFinished = prefs[KEY_NOTIFY_RUN_FINISHED] ?: true
         val savedWorkspacesRaw = prefs[KEY_SAVED_WORKSPACES]
         val savedWorkspaces = if (savedWorkspacesRaw.isNullOrBlank()) {
             emptyList()
@@ -115,7 +127,8 @@ class AppStore(private val context: Context) {
             defaultWorkspace = workspace,
             shortcuts = shortcuts,
             shortcutsPerRow = perRow,
-            savedWorkspaces = savedWorkspaces
+            savedWorkspaces = savedWorkspaces,
+            notifyOnRunFinished = notifyOnRunFinished
         )
     }
 
@@ -152,6 +165,37 @@ class AppStore(private val context: Context) {
         val encoded = json.encodeToString(ThreadStatsResponse.serializer(), stats)
         dataStore.edit { prefs ->
             prefs[KEY_CACHED_THREAD_STATS] = encoded
+        }
+    }
+
+    val runWatchSnapshotFlow: Flow<RunWatchSnapshot> = dataStore.data.map { prefs ->
+        val raw = prefs[KEY_RUN_WATCH_ACTIVE]
+        val active = if (raw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            runCatching {
+                json.decodeFromString(ListSerializer(String.serializer()), raw).toSet()
+            }.getOrDefault(emptySet())
+        }
+        RunWatchSnapshot(
+            activeThreadIds = active,
+            finishedWatermark = prefs[KEY_RUN_WATCH_WATERMARK] ?: 0L
+        )
+    }
+
+    suspend fun saveNotifyOnRunFinished(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_NOTIFY_RUN_FINISHED] = enabled
+        }
+    }
+
+    suspend fun saveRunWatchSnapshot(activeThreadIds: Set<String>, finishedWatermark: Long) {
+        dataStore.edit { prefs ->
+            prefs[KEY_RUN_WATCH_ACTIVE] = json.encodeToString(
+                ListSerializer(String.serializer()),
+                activeThreadIds.sorted()
+            )
+            prefs[KEY_RUN_WATCH_WATERMARK] = finishedWatermark
         }
     }
 

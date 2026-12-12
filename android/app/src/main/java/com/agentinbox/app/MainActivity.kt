@@ -1,9 +1,12 @@
 package com.agentinbox.app
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -19,26 +22,37 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
 import com.agentinbox.app.data.AppVersionInfo
 import com.agentinbox.app.data.PlayUpdateController
 import com.agentinbox.app.data.PlayUpdateUiState
 import com.agentinbox.app.data.ThemeMode
+import com.agentinbox.app.notify.AppForegroundTracker
+import com.agentinbox.app.notify.RunNotifications
+import com.agentinbox.app.notify.RunWatchScheduler
 import com.agentinbox.app.ui.InboxScreen
 import com.agentinbox.app.ui.InboxViewModel
 import com.agentinbox.app.ui.NEW_SESSION_THREAD_ID
 import com.agentinbox.app.ui.PairingScreen
 import com.agentinbox.app.ui.SettingsScreen
 import com.agentinbox.app.ui.ShareTargetDialog
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val viewModel: InboxViewModel by viewModels()
     private lateinit var playUpdateController: PlayUpdateController
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val playUpdateState = mutableStateOf(
         PlayUpdateUiState(isSupported = !BuildConfig.ENABLE_SELF_UPDATE)
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        startRunWatch()
         playUpdateController = PlayUpdateController(this) { next ->
             playUpdateState.value = next
         }
@@ -99,6 +113,10 @@ class MainActivity : ComponentActivity() {
                             onBack = { showSettings = false },
                             onThemeModeChange = { viewModel.updateThemeMode(it) },
                             onShowThreadAvatarsChange = { viewModel.updateShowThreadAvatars(it) },
+                            onNotifyOnRunFinishedChange = { enabled ->
+                                viewModel.updateNotifyOnRunFinished(enabled)
+                                if (enabled) requestNotificationPermissionIfNeeded()
+                            },
                             onSnippetMaxLinesChange = { viewModel.updateSnippetMaxLines(it) },
                             onDefaultAgentChange = { viewModel.updateDefaultAgent(it) },
                             onDefaultWorkspaceChange = { viewModel.updateDefaultWorkspace(it) },
@@ -262,6 +280,37 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIncomingIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppForegroundTracker.isForeground = true
+    }
+
+    override fun onStop() {
+        AppForegroundTracker.isForeground = false
+        super.onStop()
+    }
+
+    /** 設定（ON/OFF）を見て15分周期の実行監視ワーカーを同期する。 */
+    private fun startRunWatch() {
+        RunNotifications.ensureChannel(this)
+        lifecycleScope.launch {
+            viewModel.uiState
+                .filter { !it.isInitializing }
+                .map { it.settings.notifyOnRunFinished }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    RunWatchScheduler.sync(this@MainActivity, enabled)
+                    if (enabled) requestNotificationPermissionIfNeeded()
+                }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (RunNotifications.canPost(this)) return
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
