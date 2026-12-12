@@ -98,6 +98,16 @@ BRIDGE_STARTED_AT_ISO = datetime.fromtimestamp(BRIDGE_STARTED_AT, tz=timezone.ut
 async def lifespan(_app: FastAPI):
     if not os.environ.get("PYTEST_CURRENT_TEST"):
         ModelCatalog.prewarm()
+    # B55: キューの永続化を接続し、再起動で取り残された実行中 run を拾い直す
+    try:
+        _queue_store = StateStore()
+        ReplyDispatcher.attach_store(_queue_store)
+        ReplyDispatcher.adopt_persisted_runs(_queue_store)
+        RunQueue.attach(_queue_store)
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            RunQueue.recover_stale()
+    except Exception as exc:  # 復元失敗で bridge 自体を起動不能にしない
+        print(f"[run_queue] persistence attach failed: {exc}", flush=True)
     yield
 
 

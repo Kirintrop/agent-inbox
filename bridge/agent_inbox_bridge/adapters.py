@@ -48,6 +48,17 @@ def to_iso_utc(val) -> str:
     return str(val)
 
 
+def _pid_alive(pid: int) -> bool:
+    """pid が生きているか（EPERM は生存扱い）。"""
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, OSError):
+        return True
+    return True
+
+
 def parse_epoch(val: Optional[str]) -> float:
     if not val:
         return 0.0
@@ -688,6 +699,55 @@ class ReplyDispatcher:
     _last_runs: Dict[str, RunRecord] = {}
     # 直近 dispatch で実際に適用したポリシー（API レスポンス用）
     _policy_info: Dict[str, dict] = {}
+    # B55: 再起動前から生きている run の pid（thread_id -> pid）
+    _adopted: Dict[str, int] = {}
+    _store = None
+
+    @classmethod
+    def attach_store(cls, store) -> None:
+        """実行中 run の pid を永続化するストアを接続する。"""
+        cls._store = store
+
+    @classmethod
+    def adopt_persisted_runs(cls, store) -> List[dict]:
+        """再起動前に dispatch された run を引き継ぐ。
+
+        pid が生きていれば _adopted に登録して二重 dispatch を防ぎ、
+        死んでいれば行を掃除する（＝消えた run は stale 扱い）。
+        """
+        adopted: List[dict] = []
+        for row in store.list_active_runs():
+            if _pid_alive(row["pid"]):
+                with cls._lock:
+                    cls._adopted[row["thread_id"]] = row["pid"]
+                adopted.append(row)
+            else:
+                store.delete_active_run(row["thread_id"])
+        return adopted
+
+    @classmethod
+    def adopted_pid(cls, thread_id: str) -> Optional[int]:
+        with cls._lock:
+            return cls._adopted.get(thread_id)
+
+    @classmethod
+    def watch_adopted_run(cls, thread_id: str, pid: int, on_exit=None) -> None:
+        """引き継いだ run の終了を監視し、終わったら on_exit を呼ぶ（キューの続行用）。"""
+        def _watch():
+            while _pid_alive(pid):
+                time.sleep(1.0)
+            with cls._lock:
+                if cls._adopted.get(thread_id) == pid:
+                    cls._adopted.pop(thread_id, None)
+            if cls._store is not None:
+                cls._store.delete_active_run_if_pid(thread_id, pid)
+            if on_exit is not None:
+                try:
+                    on_exit()
+                except Exception:
+                    pass
+
+        threading.Thread(target=_watch, daemon=True).start()
 
     @classmethod
     def last_policy_info(cls, thread_id: str) -> dict:
@@ -738,12 +798,19 @@ class ReplyDispatcher:
     def is_running(cls, thread_id: str) -> bool:
         with cls._lock:
             proc = cls._active_procs.get(thread_id)
-            if proc is None:
-                return False
-            if proc.poll() is not None:
+            if proc is not None and proc.poll() is None:
+                return True
+            if proc is not None:
                 cls._active_procs.pop(thread_id, None)
-                return False
-            return True
+            adopted = cls._adopted.get(thread_id)
+        if adopted is not None:
+            if _pid_alive(adopted):
+                return True
+            # 引き継いだ run も終わっている
+            with cls._lock:
+                if cls._adopted.get(thread_id) == adopted:
+                    cls._adopted.pop(thread_id, None)
+        return False
 
     @classmethod
     def cancel(cls, thread: ThreadSummary) -> bool:
@@ -762,6 +829,26 @@ class ReplyDispatcher:
                     cancelled = True
                 except Exception:
                     pass
+
+            # B55: 再起動を跨いで生きている run も止められるようにする
+            adopted = cls.adopted_pid(thread.id)
+            if adopted is not None:
+                try:
+                    os.killpg(os.getpgid(adopted), signal.SIGTERM)
+                    cancelled = True
+                except ProcessLookupError:
+                    pass
+                except Exception:
+                    try:
+                        os.kill(adopted, signal.SIGTERM)
+                        cancelled = True
+                    except Exception:
+                        pass
+                with cls._lock:
+                    if cls._adopted.get(thread.id) == adopted:
+                        cls._adopted.pop(thread.id, None)
+                if cls._store is not None:
+                    cls._store.delete_active_run_if_pid(thread.id, adopted)
 
         if not cancelled and thread.external_id:
             try:
@@ -911,6 +998,13 @@ class ReplyDispatcher:
                 cwd=cwd,
                 proc=proc,
             )
+            record = cls._runs[thread.id]
+        # B55: 実行中 pid を永続化（bridge 再起動時の二重 dispatch 防止）
+        if cls._store is not None:
+            try:
+                cls._store.set_active_run(thread.id, proc.pid, record.started_at)
+            except Exception:
+                pass
 
         def _reap():
             try:
@@ -937,6 +1031,12 @@ class ReplyDispatcher:
                         # 終了後も「完了/失敗」を表示できるよう直近runとして保持
                         cls._last_runs[thread.id] = record
                         cls._runs.pop(thread.id, None)
+                # B55: 実行中 pid の永続行を掃除（新しい run の行は消さない）
+                if cls._store is not None:
+                    try:
+                        cls._store.delete_active_run_if_pid(thread.id, proc.pid)
+                    except Exception:
+                        pass
                 # 実行中キュー(B52): この run が終わったので次の指示があれば自動で dispatch する
                 try:
                     RunQueue.pump(thread)
@@ -1085,11 +1185,17 @@ class QueueItem:
 
     __slots__ = ("id", "thread_id", "message", "created_at", "thread")
 
-    def __init__(self, thread: ThreadSummary, message: str):
-        self.id = uuid.uuid4().hex
+    def __init__(
+        self,
+        thread: ThreadSummary,
+        message: str,
+        item_id: Optional[str] = None,
+        created_at: Optional[float] = None,
+    ):
+        self.id = item_id or uuid.uuid4().hex
         self.thread_id = thread.id
         self.message = message
-        self.created_at = time.time()
+        self.created_at = created_at if created_at is not None else time.time()
         # enqueue 時点のスレッド情報（workspace / exec_policy / external_id）を保持する
         self.thread = thread
 
@@ -1104,16 +1210,72 @@ class QueueItem:
 
 
 class RunQueue:
-    """スレッドごとの実行中キュー（メモリ保持。bridge 再起動で失われるのは仕様）。
+    """スレッドごとの実行中キュー（sqlite 永続・bridge 再起動を跨いで残る）。
 
     - 実行中のスレッドに積まれた指示は run 終了時に1件ずつ自動 dispatch される
       （ReplyDispatcher の reaper から pump を呼ぶ）。
     - スレッド単位のロックで「同じスレッドを同時に2本 spawn する」事故を防ぐ。
+    - persist 先の StateStore は attach() で注入する（テストでは未 attach ならメモリのみ）。
     """
 
     _lock = threading.Lock()
     _items: Dict[str, List[QueueItem]] = {}
     _thread_locks: Dict[str, threading.Lock] = {}
+    _store = None
+
+    @classmethod
+    def attach(cls, store) -> int:
+        """永続ストアを接続し、保存済みのキューをメモリへ復元する（再起動時）。"""
+        loaded = 0
+        with cls._lock:
+            cls._store = store
+            cls._items.clear()
+            for row in store.list_run_queue_items():
+                try:
+                    thread = ThreadSummary.model_validate(json.loads(row["thread_json"]))
+                except Exception:
+                    # 壊れた行は捨てる（復元不能な項目で起動を止めない）
+                    store.delete_run_queue_item(row["id"])
+                    continue
+                item = QueueItem(
+                    thread=thread,
+                    message=row["message"],
+                    item_id=row["id"],
+                    created_at=row["created_at"],
+                )
+                cls._items.setdefault(thread.id, []).append(item)
+                loaded += 1
+        return loaded
+
+    @classmethod
+    def recover_stale(cls) -> List[dict]:
+        """bridge 再起動後、実行中 run が消えたスレッドのキュー先頭を再 dispatch する。
+
+        再起動で ReplyDispatcher のメモリ状態も消えるため、キューに残っていて
+        is_running が False のスレッドは stale とみなして先頭1件を起こす。
+        """
+        with cls._lock:
+            tips = [(tid, entries[0].thread) for tid, entries in cls._items.items() if entries]
+        started: List[dict] = []
+        for thread_id, thread in tips:
+            adopted_pid = ReplyDispatcher.adopted_pid(thread_id)
+            if adopted_pid:
+                # 再起動を跨いで生きている run: 二重 dispatch せず、終了後にキューを続行する
+                ReplyDispatcher.watch_adopted_run(
+                    thread_id, adopted_pid, on_exit=lambda t=thread: RunQueue.pump(t)
+                )
+                started.append({"thread_id": thread_id, "pid": None, "adopted": adopted_pid})
+                continue
+            if ReplyDispatcher.is_running(thread_id):
+                continue
+            try:
+                pid = cls.pump(thread)
+            except Exception as exc:  # 起動失敗項目は pump 側で捨てている
+                started.append({"thread_id": thread_id, "pid": None, "error": str(exc)})
+                continue
+            if pid:
+                started.append({"thread_id": thread_id, "pid": pid})
+        return started
 
     @classmethod
     def _thread_lock(cls, thread_id: str) -> threading.Lock:
@@ -1141,6 +1303,15 @@ class RunQueue:
         if not text:
             raise ValueError("Queue message must not be empty")
         item = QueueItem(thread=thread, message=text)
+        # 先に永続化してからメモリに積む（DB 失敗時にメモリだけ残るのを避ける）
+        if cls._store is not None:
+            cls._store.add_run_queue_item(
+                item_id=item.id,
+                thread_id=thread.id,
+                message=item.message,
+                created_at=item.created_at,
+                thread_json=json.dumps(thread.model_dump(mode="json"), ensure_ascii=False),
+            )
         with cls._lock:
             cls._items.setdefault(thread.id, []).append(item)
         return item
@@ -1156,6 +1327,8 @@ class RunQueue:
                     entries.pop(idx)
                     if not entries:
                         cls._items.pop(thread_id, None)
+                    if cls._store is not None:
+                        cls._store.delete_run_queue_item(item_id)
                     return True
         return False
 
@@ -1164,14 +1337,15 @@ class RunQueue:
         """dispatch 済み（または起動失敗）の項目を先頭から取り除く。"""
         with cls._lock:
             entries = cls._items.get(thread_id)
-            if not entries:
-                return
-            for idx, entry in enumerate(entries):
-                if entry.id == item_id:
-                    entries.pop(idx)
-                    break
-            if not entries:
-                cls._items.pop(thread_id, None)
+            if entries:
+                for idx, entry in enumerate(entries):
+                    if entry.id == item_id:
+                        entries.pop(idx)
+                        break
+                if not entries:
+                    cls._items.pop(thread_id, None)
+        if cls._store is not None:
+            cls._store.delete_run_queue_item(item_id)
 
     @classmethod
     def pump(cls, thread: ThreadSummary) -> Optional[int]:
@@ -1207,10 +1381,11 @@ class RunQueue:
 
     @classmethod
     def reset(cls) -> None:
-        """テスト用: 全キューとロックを破棄する。"""
+        """テスト用: 全キューとロックを破棄し、永続ストアとの接続も切る。"""
         with cls._lock:
             cls._items.clear()
             cls._thread_locks.clear()
+            cls._store = None
 
 
 def _parse_model_registry() -> Dict[str, List[str]]:

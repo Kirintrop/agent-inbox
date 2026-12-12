@@ -86,6 +86,27 @@ class StateStore:
             if "exec_policy" not in cols:
                 # 既存DBの自動マイグレーション（NULL は yolo 扱い）
                 conn.execute("ALTER TABLE thread_states ADD COLUMN exec_policy TEXT")
+            # B55: 実行中キューの永続化（bridge 再起動を跨いで残す）
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS run_queue (
+                    id TEXT PRIMARY KEY,
+                    thread_id TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    thread_json TEXT NOT NULL
+                )
+            ''')
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_run_queue_thread ON run_queue (thread_id, created_at)"
+            )
+            # B55: 実行中 run の pid。再起動後に生存確認して二重 dispatch を防ぐ
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS active_runs (
+                    thread_id TEXT PRIMARY KEY,
+                    pid INTEGER NOT NULL,
+                    started_at REAL NOT NULL
+                )
+            ''')
             # Ensure jwt_secret exists
             cursor = conn.execute("SELECT value FROM config WHERE key = 'jwt_secret'")
             if not cursor.fetchone():
@@ -284,6 +305,77 @@ class StateStore:
 
     PENDING_EXEC_POLICIES_KEY = "pending_exec_policies_json"
     PENDING_EXEC_POLICY_TTL = 900.0
+
+    def add_run_queue_item(
+        self,
+        item_id: str,
+        thread_id: str,
+        message: str,
+        created_at: float,
+        thread_json: str,
+    ) -> None:
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO run_queue (id, thread_id, message, created_at, thread_json) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (item_id, thread_id, message, float(created_at), thread_json),
+            )
+
+    def list_run_queue_items(self) -> list[dict]:
+        with sqlite3.connect(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT id, thread_id, message, created_at, thread_json "
+                "FROM run_queue ORDER BY created_at ASC, rowid ASC"
+            ).fetchall()
+        return [
+            {
+                "id": item_id,
+                "thread_id": thread_id,
+                "message": message,
+                "created_at": created_at,
+                "thread_json": thread_json,
+            }
+            for item_id, thread_id, message, created_at, thread_json in rows
+        ]
+
+    def delete_run_queue_item(self, item_id: str) -> bool:
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.execute("DELETE FROM run_queue WHERE id = ?", (item_id,))
+            return cursor.rowcount == 1
+
+    def count_run_queue_items(self) -> int:
+        with sqlite3.connect(self.db_path) as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM run_queue").fetchone()[0])
+
+    def set_active_run(self, thread_id: str, pid: int, started_at: float) -> None:
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO active_runs (thread_id, pid, started_at) VALUES (?, ?, ?)",
+                (thread_id, int(pid), float(started_at)),
+            )
+
+    def list_active_runs(self) -> list[dict]:
+        with sqlite3.connect(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT thread_id, pid, started_at FROM active_runs"
+            ).fetchall()
+        return [
+            {"thread_id": tid, "pid": int(pid), "started_at": started_at}
+            for tid, pid, started_at in rows
+        ]
+
+    def delete_active_run(self, thread_id: str) -> None:
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("DELETE FROM active_runs WHERE thread_id = ?", (thread_id,))
+
+    def delete_active_run_if_pid(self, thread_id: str, pid: int) -> bool:
+        """終了した run の行だけ消す（同じスレッドの新しい run を巻き込まない）。"""
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.execute(
+                "DELETE FROM active_runs WHERE thread_id = ? AND pid = ?",
+                (thread_id, int(pid)),
+            )
+            return cursor.rowcount == 1
 
     def list_pending_exec_policies(self) -> list[dict]:
         """作成時に指定されたが、まだスレッドIDに紐付いていないポリシー。"""

@@ -61,7 +61,7 @@
 - [x] **B53 (android) キューUI**: 実行中に送信すると「キューに追加」になり、残件数を表示。取り消し可。
 - [x] **B54 統合実測**: 隔離bridge(:8766)で、実行中に2件積む→順に走る→通知対象になる、を実ログで示す。
   ポリシー3種で実際に渡る argv を実測して docs に表で残す。
-- [ ] **B55 (bridge) キューの再起動耐性**: キューを sqlite に永続化し、bridge 再起動後も残る。実行中 run が消えた場合は
+- [x] **B55 (bridge) キューの再起動耐性**: キューを sqlite に永続化し、bridge 再起動後も残る。実行中 run が消えた場合は
   `stale` としてキュー先頭を再 dispatch する。pytest 追加。
 - [ ] **B56 (bridge) 未テストルートの実テスト**: `/threads/{id}`、`/threads/{id}/state`、`/messages`、`/export`、`/rewind`、
   `/cancel`、`/devices/{id}`、`/labels/{label}`、`/uploads/{filename}`、`/app/version`、`/app/apk` を実HTTP（TestClient）で叩く回帰テストを追加。
