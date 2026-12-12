@@ -3,6 +3,9 @@ from pydantic import BaseModel
 from datetime import datetime
 import json
 
+# スレッド単位の実行権限ポリシー（既定は現行動作と同じ全権限 yolo）
+ExecPolicy = Literal["yolo", "standard", "readonly"]
+
 class ThreadSummary(BaseModel):
     id: str
     agent: Literal["agy", "hermes", "opencode", "codex", "claude_code"]
@@ -21,6 +24,7 @@ class ThreadSummary(BaseModel):
     custom_title: Optional[str] = None
     note: Optional[str] = None
     snooze_until: Optional[str] = None
+    exec_policy: ExecPolicy = "yolo"
 
 class ThreadMessage(BaseModel):
     id: str
@@ -70,6 +74,7 @@ class ThreadStatePatch(BaseModel):
     custom_title: Optional[str] = None
     note: Optional[str] = None
     snooze_until: Optional[str] = None
+    exec_policy: Optional[ExecPolicy] = None
 
 
 class BulkThreadStateRequest(BaseModel):
@@ -116,6 +121,7 @@ class ThreadCreateRequest(BaseModel):
     model: Optional[str] = None
     context_length: Optional[int] = None
     reasoning_effort: Optional[str] = None
+    exec_policy: ExecPolicy = "yolo"
 
 class ThreadCreateResponse(BaseModel):
     agent: Literal["agy", "hermes", "opencode"]
@@ -349,6 +355,7 @@ class ThreadStateBackupItem(BaseModel):
     custom_title: Optional[str] = None
     note: Optional[str] = None
     snooze_until: Optional[str] = None
+    exec_policy: Optional[ExecPolicy] = None
 
 
 class StateBackupPayload(BaseModel):

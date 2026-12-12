@@ -75,7 +75,7 @@ from .models import (
 )
 from .detector import detect_agents, get_enabled_agents
 from .search_index import get_agy_search_index, normalize_text, parse_query_terms, search_threads
-from .state_store import StateStore
+from .state_store import EXEC_POLICIES, StateStore
 from .uploads import (
     cleanup_uploaded_files,
     delete_uploaded_file,
@@ -203,7 +203,7 @@ def _validate_snooze_until(snooze_until: Optional[str]) -> None:
 def apply_state_override(thread: ThreadSummary, state: Optional[dict]) -> ThreadSummary:
     updates = {}
     if state:
-        for key in ("unread", "starred", "archived", "labels", "pinned"):
+        for key in ("unread", "starred", "archived", "labels", "pinned", "exec_policy"):
             if state.get(key) is not None:
                 updates[key] = state[key]
         custom_title = state.get("custom_title")
@@ -221,6 +221,39 @@ def apply_state_override(thread: ThreadSummary, state: Optional[dict]) -> Thread
     return thread.model_copy(update=updates) if updates else thread
 
 
+def _bind_pending_exec_policies(store, threads: list[ThreadSummary]) -> None:
+    """作成時に指定された exec_policy を、出現した新規スレッドへ一度だけ紐付ける。"""
+    pending = store.list_pending_exec_policies()
+    if not pending:
+        return
+    known = store.get_all_thread_states()
+    bound: dict[str, str] = {}
+    remaining: list[dict] = []
+    for item in pending:
+        policy = item.get("policy")
+        agent = item.get("agent")
+        if policy not in EXEC_POLICIES:
+            continue
+        target_ws = os.path.expanduser(str(item.get("workspace") or "")).rstrip("/")
+        created_at = float(item.get("created_at") or 0)
+        candidates = [
+            t for t in threads
+            if t.agent == agent
+            and t.id not in known
+            and t.id not in bound
+            and (not target_ws or (t.workspace or "").rstrip("/") == target_ws)
+            and parse_epoch(t.updated_at) >= created_at - 300
+        ]
+        if not candidates:
+            remaining.append(item)
+            continue
+        target = max(candidates, key=lambda t: parse_epoch(t.updated_at))
+        store.update_thread_state(target.id, ThreadStatePatch(exec_policy=policy))
+        bound[target.id] = policy
+    if len(remaining) != len(pending):
+        store.set_pending_exec_policies(remaining)
+
+
 def _load_raw_threads(enabled: set) -> list[ThreadSummary]:
     """有効エージェントのアダプタから生スレッド一覧を集約する。"""
     raw_threads: list[ThreadSummary] = []
@@ -230,6 +263,11 @@ def _load_raw_threads(enabled: set) -> list[ThreadSummary]:
         raw_threads.extend(AgyAdapter.get_threads())
     if "opencode" in enabled:
         raw_threads.extend(OpenCodeAdapter.get_threads())
+    try:
+        _bind_pending_exec_policies(get_state_store(), raw_threads)
+    except Exception:
+        # 紐付け失敗で一覧取得自体を壊さない
+        pass
     return raw_threads
 
 
@@ -662,9 +700,9 @@ def list_threads(
     _auth=Depends(authenticate_user),
 ):
     store = get_state_store()
-    overrides = store.get_all_thread_states()
     enabled = set(get_enabled_agents())
     raw_threads = _load_raw_threads(enabled)
+    overrides = store.get_all_thread_states()
     threads = [
         apply_state_override(t, overrides.get(t.id))
         for t in raw_threads
@@ -714,9 +752,9 @@ def list_stale_threads(
     _auth=Depends(authenticate_user),
 ):
     store = get_state_store()
-    overrides = store.get_all_thread_states()
     enabled = set(get_enabled_agents())
     raw_threads = _load_raw_threads(enabled)
+    overrides = store.get_all_thread_states()
 
     cutoff = time.time() - (days * 86400)
     stale: list[ThreadSummary] = []
@@ -1063,6 +1101,9 @@ def create_thread(
     except FileNotFoundError as e:
         raise HTTPException(status_code=503, detail=str(e))
     _remember_default_agent(req.agent)
+    if req.exec_policy != "yolo":
+        # 新規スレッドIDは起動直後は未確定なので、最初の一覧取得時に紐付ける
+        get_state_store().add_pending_exec_policy(req.agent, req.workspace or "", req.exec_policy)
     return ThreadCreateResponse(
         agent=req.agent,
         status="accepted",
@@ -1196,9 +1237,9 @@ def rebuild_search_index(_auth=Depends(authenticate_user)):
 @app.get("/api/v1/labels", response_model=LabelListResponse)
 def list_labels(include_archived: bool = False, _auth=Depends(authenticate_user)):
     store = get_state_store()
-    overrides = store.get_all_thread_states()
     enabled = set(get_enabled_agents())
     raw_threads = _load_raw_threads(enabled)
+    overrides = store.get_all_thread_states()
     counts: dict[str, int] = {}
     for raw in raw_threads:
         t = apply_state_override(raw, overrides.get(raw.id))
@@ -1248,9 +1289,9 @@ def delete_label(label: str, _auth=Depends(authenticate_user)):
 @app.get("/api/v1/stats", response_model=ThreadStatsResponse)
 def get_thread_stats(_auth=Depends(authenticate_user)):
     store = get_state_store()
-    overrides = store.get_all_thread_states()
     enabled = set(get_enabled_agents())
     raw_threads = _load_raw_threads(enabled)
+    overrides = store.get_all_thread_states()
 
     total = 0
     active = 0

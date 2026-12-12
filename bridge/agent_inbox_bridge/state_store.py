@@ -8,6 +8,17 @@ from pathlib import Path
 import jwt
 from .models import ThreadStatePatch
 
+EXEC_POLICIES = ("yolo", "standard", "readonly")
+DEFAULT_EXEC_POLICY = "yolo"
+
+
+def _normalize_exec_policy(value) -> str:
+    if isinstance(value, str):
+        cleaned = value.strip().lower()
+        if cleaned in EXEC_POLICIES:
+            return cleaned
+    return DEFAULT_EXEC_POLICY
+
 def default_state_db_path() -> str:
     env_path = os.environ.get("AGENT_INBOX_STATE_DB")
     if env_path:
@@ -59,7 +70,8 @@ class StateStore:
                     pinned INTEGER,
                     custom_title TEXT,
                     note TEXT,
-                    snooze_until TEXT
+                    snooze_until TEXT,
+                    exec_policy TEXT
                 )
             ''')
             cols = {row[1] for row in conn.execute("PRAGMA table_info(thread_states)").fetchall()}
@@ -71,6 +83,9 @@ class StateStore:
                 conn.execute("ALTER TABLE thread_states ADD COLUMN note TEXT")
             if "snooze_until" not in cols:
                 conn.execute("ALTER TABLE thread_states ADD COLUMN snooze_until TEXT")
+            if "exec_policy" not in cols:
+                # 既存DBの自動マイグレーション（NULL は yolo 扱い）
+                conn.execute("ALTER TABLE thread_states ADD COLUMN exec_policy TEXT")
             # Ensure jwt_secret exists
             cursor = conn.execute("SELECT value FROM config WHERE key = 'jwt_secret'")
             if not cursor.fetchone():
@@ -152,12 +167,12 @@ class StateStore:
     def get_thread_state(self, thread_id: str) -> dict:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
-                "SELECT unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until FROM thread_states WHERE thread_id = ?",
+                "SELECT unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until, exec_policy FROM thread_states WHERE thread_id = ?",
                 (thread_id,)
             )
             row = cursor.fetchone()
             if row:
-                unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until = row
+                unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until, exec_policy = row
                 return {
                     "unread": bool(unread) if unread is not None else None,
                     "starred": bool(starred) if starred is not None else None,
@@ -168,17 +183,18 @@ class StateStore:
                     "custom_title": custom_title,
                     "note": note,
                     "snooze_until": snooze_until,
+                    "exec_policy": _normalize_exec_policy(exec_policy),
                 }
             return None
 
     def get_all_thread_states(self) -> dict[str, dict]:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
-                "SELECT thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until FROM thread_states"
+                "SELECT thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until, exec_policy FROM thread_states"
             )
             result = {}
             for row in cursor.fetchall():
-                thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until = row
+                thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until, exec_policy = row
                 result[thread_id] = {
                     "unread": bool(unread) if unread is not None else None,
                     "starred": bool(starred) if starred is not None else None,
@@ -189,19 +205,20 @@ class StateStore:
                     "custom_title": custom_title,
                     "note": note,
                     "snooze_until": snooze_until,
+                    "exec_policy": _normalize_exec_policy(exec_policy),
                 }
             return result
 
     def update_thread_state(self, thread_id: str, patch: ThreadStatePatch) -> dict:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
-                "SELECT unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until FROM thread_states WHERE thread_id = ?",
+                "SELECT unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until, exec_policy FROM thread_states WHERE thread_id = ?",
                 (thread_id,)
             )
             row = cursor.fetchone()
             existing = {}
             if row:
-                unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until = row
+                unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until, exec_policy = row
                 existing = {
                     "unread": bool(unread) if unread is not None else None,
                     "starred": bool(starred) if starred is not None else None,
@@ -212,6 +229,7 @@ class StateStore:
                     "custom_title": custom_title,
                     "note": note,
                     "snooze_until": snooze_until,
+                    "exec_policy": _normalize_exec_policy(exec_policy),
                 }
 
             # Merge patch values
@@ -237,15 +255,19 @@ class StateStore:
                 new_snooze_until = cleaned_snooze if cleaned_snooze else None
             else:
                 new_snooze_until = existing.get("snooze_until")
+            if patch.exec_policy is not None:
+                new_exec_policy = _normalize_exec_policy(patch.exec_policy)
+            else:
+                new_exec_policy = existing.get("exec_policy") or DEFAULT_EXEC_POLICY
             new_updated_at = time.time()
 
             conn.execute(
                 """
                 INSERT OR REPLACE INTO thread_states 
-                (thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until, exec_policy) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (thread_id, new_unread, new_starred, new_archived, json.dumps(new_labels), new_updated_at, new_pinned, new_custom_title, new_note, new_snooze_until)
+                (thread_id, new_unread, new_starred, new_archived, json.dumps(new_labels), new_updated_at, new_pinned, new_custom_title, new_note, new_snooze_until, new_exec_policy)
             )
             return {
                 "unread": new_unread,
@@ -257,7 +279,52 @@ class StateStore:
                 "custom_title": new_custom_title,
                 "note": new_note,
                 "snooze_until": new_snooze_until,
+                "exec_policy": new_exec_policy,
             }
+
+    PENDING_EXEC_POLICIES_KEY = "pending_exec_policies_json"
+    PENDING_EXEC_POLICY_TTL = 900.0
+
+    def list_pending_exec_policies(self) -> list[dict]:
+        """作成時に指定されたが、まだスレッドIDに紐付いていないポリシー。"""
+        raw = self._get_config_value(self.PENDING_EXEC_POLICIES_KEY)
+        items: list[dict] = []
+        if raw:
+            try:
+                data = json.loads(raw)
+                if isinstance(data, list):
+                    items = [i for i in data if isinstance(i, dict)]
+            except Exception:
+                items = []
+        now = time.time()
+        fresh = [
+            i for i in items
+            if isinstance(i.get("created_at"), (int, float))
+            and (now - float(i["created_at"])) <= self.PENDING_EXEC_POLICY_TTL
+        ]
+        if len(fresh) != len(items):
+            self.set_pending_exec_policies(fresh)
+        return fresh
+
+    def set_pending_exec_policies(self, items: list[dict]) -> None:
+        encoded = json.dumps(items, ensure_ascii=False)
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)",
+                (self.PENDING_EXEC_POLICIES_KEY, encoded),
+            )
+
+    def add_pending_exec_policy(self, agent: str, workspace: str, policy: str) -> None:
+        items = self.list_pending_exec_policies()
+        items.append(
+            {
+                "agent": agent,
+                "workspace": workspace or "",
+                "policy": _normalize_exec_policy(policy),
+                "created_at": time.time(),
+            }
+        )
+        self.set_pending_exec_policies(items)
 
     def get_preferences(self) -> dict | None:
         raw = self._get_config_value("user_preferences_json")
@@ -408,6 +475,7 @@ class StateStore:
                 "custom_title": state.get("custom_title"),
                 "note": state.get("note"),
                 "snooze_until": state.get("snooze_until"),
+                "exec_policy": state.get("exec_policy"),
             }
         return {
             "version": 1,
@@ -434,11 +502,11 @@ class StateStore:
                 existing = {}
                 if mode == "merge":
                     row = conn.execute(
-                        "SELECT unread, starred, archived, labels_json, pinned, custom_title, note, snooze_until FROM thread_states WHERE thread_id = ?",
+                        "SELECT unread, starred, archived, labels_json, pinned, custom_title, note, snooze_until, exec_policy FROM thread_states WHERE thread_id = ?",
                         (tid,),
                     ).fetchone()
                     if row:
-                        ex_unread, ex_starred, ex_archived, ex_labels_json, ex_pinned, ex_custom_title, ex_note, ex_snooze_until = row
+                        ex_unread, ex_starred, ex_archived, ex_labels_json, ex_pinned, ex_custom_title, ex_note, ex_snooze_until, ex_exec_policy = row
                         existing = {
                             "unread": bool(ex_unread) if ex_unread is not None else None,
                             "starred": bool(ex_starred) if ex_starred is not None else None,
@@ -448,6 +516,7 @@ class StateStore:
                             "custom_title": ex_custom_title,
                             "note": ex_note,
                             "snooze_until": ex_snooze_until,
+                            "exec_policy": _normalize_exec_policy(ex_exec_policy),
                         }
 
                 raw_labels = item.get("labels")
@@ -486,11 +555,16 @@ class StateStore:
                 else:
                     new_snooze_until = existing.get("snooze_until") if mode == "merge" else None
 
+                if item.get("exec_policy") is not None:
+                    new_exec_policy = _normalize_exec_policy(item.get("exec_policy"))
+                else:
+                    new_exec_policy = (existing.get("exec_policy") or DEFAULT_EXEC_POLICY) if mode == "merge" else DEFAULT_EXEC_POLICY
+
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO thread_states
-                    (thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (thread_id, unread, starred, archived, labels_json, updated_at, pinned, custom_title, note, snooze_until, exec_policy)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         tid,
@@ -503,6 +577,7 @@ class StateStore:
                         new_custom_title,
                         new_note,
                         new_snooze_until,
+                        new_exec_policy,
                     ),
                 )
                 restored_thread_states += 1

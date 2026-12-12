@@ -34,7 +34,7 @@
 
 ## バックログ（この順で上から消化。終わったら [x] にする）
 
-- [ ] **B46 (bridge) 権限ポリシー基盤**: `thread_states` に `exec_policy`（`yolo`|`standard`|`readonly`、既定 yolo）を追加。
+- [x] **B46 (bridge) 権限ポリシー基盤**: `thread_states` に `exec_policy`（`yolo`|`standard`|`readonly`、既定 yolo）を追加。
   `PATCH /api/v1/threads/{id}/state` で更新、`ThreadSummary` に載せる。作成時 `POST /api/v1/threads` でも指定可（既定 yolo）。
   既存DBは自動マイグレーション。pytest 追加（既定値・不正値422・永続化）。
 - [ ] **B47 (bridge) dispatch へポリシー適用**: `adapters.py` の dispatch 3系統(hermes/agy/opencode)でフラグを解決する。
