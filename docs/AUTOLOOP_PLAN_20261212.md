@@ -63,7 +63,7 @@
   ポリシー3種で実際に渡る argv を実測して docs に表で残す。
 - [x] **B55 (bridge) キューの再起動耐性**: キューを sqlite に永続化し、bridge 再起動後も残る。実行中 run が消えた場合は
   `stale` としてキュー先頭を再 dispatch する。pytest 追加。
-- [ ] **B56 (bridge) 未テストルートの実テスト**: `/threads/{id}`、`/threads/{id}/state`、`/messages`、`/export`、`/rewind`、
+- [x] **B56 (bridge) 未テストルートの実テスト**: `/threads/{id}`、`/threads/{id}/state`、`/messages`、`/export`、`/rewind`、
   `/cancel`、`/devices/{id}`、`/labels/{label}`、`/uploads/{filename}`、`/app/version`、`/app/apk` を実HTTP（TestClient）で叩く回帰テストを追加。
 - [ ] **B57 (android) 通知の精度と省電力**: 通知の重複抑止（run の finished_at で一意化）、画面ON中は通知しない、
   ポーリング間隔の調整（実行中のみ短く）、Doze 中の挙動を実測して docs に残す。

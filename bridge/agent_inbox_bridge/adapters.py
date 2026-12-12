@@ -817,7 +817,8 @@ class ReplyDispatcher:
         cancelled = False
         with cls._lock:
             proc = cls._active_procs.pop(thread.id, None)
-        if proc is not None and proc.poll() is not None:
+        # 実行中（poll() is None）のときだけシグナルを送る。既に終了していれば送る相手はいない。
+        if proc is not None and proc.poll() is None:
             try:
                 os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
                 cancelled = True
@@ -830,25 +831,25 @@ class ReplyDispatcher:
                 except Exception:
                     pass
 
-            # B55: 再起動を跨いで生きている run も止められるようにする
-            adopted = cls.adopted_pid(thread.id)
-            if adopted is not None:
+        # B55: 再起動を跨いで生きている run は _active_procs に居ないので別途止める
+        adopted = cls.adopted_pid(thread.id)
+        if adopted is not None:
+            try:
+                os.killpg(os.getpgid(adopted), signal.SIGTERM)
+                cancelled = True
+            except ProcessLookupError:
+                pass
+            except Exception:
                 try:
-                    os.killpg(os.getpgid(adopted), signal.SIGTERM)
+                    os.kill(adopted, signal.SIGTERM)
                     cancelled = True
-                except ProcessLookupError:
-                    pass
                 except Exception:
-                    try:
-                        os.kill(adopted, signal.SIGTERM)
-                        cancelled = True
-                    except Exception:
-                        pass
-                with cls._lock:
-                    if cls._adopted.get(thread.id) == adopted:
-                        cls._adopted.pop(thread.id, None)
-                if cls._store is not None:
-                    cls._store.delete_active_run_if_pid(thread.id, adopted)
+                    pass
+            with cls._lock:
+                if cls._adopted.get(thread.id) == adopted:
+                    cls._adopted.pop(thread.id, None)
+            if cls._store is not None:
+                cls._store.delete_active_run_if_pid(thread.id, adopted)
 
         if not cancelled and thread.external_id:
             try:
