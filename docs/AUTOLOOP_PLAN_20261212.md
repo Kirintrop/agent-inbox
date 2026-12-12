@@ -1,0 +1,69 @@
+# 12時間自律開発プラン (2026-12-12 20:00 〜 2026-12-13 08:00 JST)
+
+## ミッション
+
+**Agent Inbox を「スマホから安心してエージェントを走らせて放置できる端末」にする。**
+昨日のマラソン(B1–B45)はメール受信箱のメタファ（ピン/スター/ラベル/メモ/スヌーズ）に寄りすぎて、
+本来の用途（走らせる→待つ→結果を受ける→次を振る）から外れた。今日はそこに戻す。
+
+新規に作るのは次の3本だけ。それ以外の機能追加は禁止。
+
+- **N3 実行権限ポリシー**（最優先）: スレッド単位で `yolo` / `standard` / `readonly` を選べる。
+  現状は全 dispatch が `--yolo` / `--auto` / `--dangerously-skip-permissions` 固定で、
+  スマホから振ると常に全権限の無人実行になる。ここを塞ぐ。
+- **N1 完了通知**: アプリを閉じていても、返信完了/失敗を端末通知で知らせる。タップでスレッドへ。
+- **N2 実行中キュー**: 走っている最中に次の指示を積み、完了後に自動で順次 dispatch する。
+
+## 絶対制約
+
+1. **ヘッドレス前提**: bridge は TTY を持たない。CLI の対話型承認プロンプトに依存する設計は不可。
+   承認が必要な操作は「宣言的ポリシー + ツール制限 + 拒否リスト」で表現する。
+2. **既定は現行動作を壊さない**: ポリシー未指定は `yolo`（＝今と同じ）。既存スレッドの挙動を変えない。
+3. **1サイクル=1項目**。スコープを広げない。終わらなければ次サイクルに送る。
+4. **ゲートを通らないコミットは禁止**。落ちたら revert して次へ（粘らない）。
+5. 外部公開（push 可・GitHub Release は最終サイクルのみ・Play アップロードは禁止）。
+
+## ゲート（毎サイクル必須）
+
+- bridge を触った場合: `cd bridge && .venv/bin/python3 -m pytest -q` → 全件 pass
+  → `systemctl --user restart agent-inbox-bridge` → `curl -s -o /dev/null -w "%{http_code}" 127.0.0.1:8765/api/v1/health` が 200
+- Kotlin を触った場合: Docker のユニットテスト → `bash android/build_apk.sh` 成功
+  → `curl -s 127.0.0.1:8765/api/v1/app/version` の sha256 が新APKと一致
+- 実DBを汚すテストは禁止。E2E は `bridge_state.db` をコピーして別ポート(:8766)で起動した隔離インスタンスに対して行う。
+- 失敗時: `git checkout -- .` / `git reset --hard HEAD` で戻し、PROGRESS.md に失敗理由を書く。
+
+## バックログ（この順で上から消化。終わったら [x] にする）
+
+- [ ] **B46 (bridge) 権限ポリシー基盤**: `thread_states` に `exec_policy`（`yolo`|`standard`|`readonly`、既定 yolo）を追加。
+  `PATCH /api/v1/threads/{id}/state` で更新、`ThreadSummary` に載せる。作成時 `POST /api/v1/threads` でも指定可（既定 yolo）。
+  既存DBは自動マイグレーション。pytest 追加（既定値・不正値422・永続化）。
+- [ ] **B47 (bridge) dispatch へポリシー適用**: `adapters.py` の dispatch 3系統(hermes/agy/opencode)でフラグを解決する。
+  - `yolo`: 現行フラグ（`--yolo` / `--auto` / `--dangerously-skip-permissions`）
+  - `standard`: 危険操作を抑止する。各CLIの実フラグを実機の `--help` で必ず確認してから決める（推測で書かない）。
+    最低要件: 破壊的シェルコマンド（rm -rf / git push --force / dd 等）を実行させない手段があること。
+    手段が無いCLIは `readonly` と同じ扱いにフォールバックし、その旨をログとAPIレスポンスに残す。
+  - `readonly`: 書き込み系ツールを無効化（hermes は `-t` のツールセット制限、他は各CLIの相当機能）。
+  - 検証は偽バイナリ（argv を記録する shell script）で、ポリシーごとに渡る引数が変わることを pytest で固定する。
+- [ ] **B48 (android) ポリシー選択UI**: 新規セッション作成画面とスレッド詳細（返信ショートカットバー）に3択を追加。
+  現在値を表示し、変更は `PATCH /state` で即時保存。strings.xml 日英。
+- [ ] **B49 (android) 一覧でのポリシー可視化**: `yolo` 以外のスレッドに小さなバッジ（「制限」「読取専用」）。誤操作防止。
+- [ ] **B50 (android) 通知基盤**: `POST_NOTIFICATIONS` 権限、通知チャンネル、WorkManager の定期ワーカー（最短15分間隔）で
+  `GET /api/v1/runs` を叩き、前回観測以降に終了した run を通知。タップで該当スレッドを開く（PendingIntent）。
+  アプリが前面の時は通知しない。設定でON/OFF。
+- [ ] **B51 (bridge) 通知用の差分API**: `GET /api/v1/runs?since=<epoch>&finished_only=true` を追加。
+  返信ログやDBを増やさず、既存 `_last_runs` をフィルタするだけ。pytest 追加。
+- [ ] **B52 (bridge) 実行中キュー**: `POST /api/v1/threads/{id}/queue`（本文）、`GET /api/v1/threads/{id}/queue`、`DELETE .../queue/{item_id}`。
+  実行中に積まれ、run 終了時に自動で次を dispatch。多重 dispatch を防ぐためスレッド単位のロックを持つ。
+  bridge 再起動でキューは失われてよい（sqlite 永続は任意）。pytest 追加（積む/取り消す/順次実行）。
+- [ ] **B53 (android) キューUI**: 実行中に送信すると「キューに追加」になり、残件数を表示。取り消し可。
+- [ ] **B54 統合実測**: 隔離bridge(:8766)で、実行中に2件積む→順に走る→通知対象になる、を実ログで示す。
+  ポリシー3種で実際に渡る argv を実測して docs に表で残す。
+- [ ] **B55 リリース**: APK ビルド（versionCode 自動採番）→ push → GitHub Release（`android/release_github.sh`）→ 検証。
+
+## 禁止事項（昨日の反省）
+
+- ピン留め/スター/ラベル/メモ/スヌーズの拡張・新規メタデータ機能の追加
+- 使われない設定画面項目の追加
+- テスト未実行のコミット
+- Play Store へのアップロード、署名キーの変更
+- 実DB (`bridge/bridge_state.db`) への破壊的変更（バックアップは `bridge_state.db.bak-autoloop` に取る）

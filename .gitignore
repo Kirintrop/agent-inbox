@@ -65,3 +65,4 @@ android/app/build/
 .learnings/
 test_brain/
 android/.kotlin/
+.autoloop/
