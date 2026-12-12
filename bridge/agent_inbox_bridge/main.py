@@ -22,6 +22,7 @@ from .adapters import (
     ModelCatalog,
     OpenCodeAdapter,
     ReplyDispatcher,
+    RunQueue,
     WorkspaceCatalog,
     parse_epoch,
 )
@@ -52,6 +53,11 @@ from .models import (
     ThreadReplyResponse,
     ThreadRewindRequest,
     ThreadRewindResponse,
+    ThreadQueueAddRequest,
+    ThreadQueueAddResponse,
+    ThreadQueueDeleteResponse,
+    ThreadQueueItem,
+    ThreadQueueResponse,
     ThreadRunStatus,
     ThreadStatePatch,
     ThreadStatsResponse,
@@ -957,7 +963,7 @@ def reply_to_thread(
     if not message:
         raise HTTPException(status_code=400, detail="Reply message must not be empty")
     try:
-        pid = ReplyDispatcher.dispatch(summary, message)
+        pid = RunQueue.dispatch_now(summary, message)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except NotImplementedError as e:
@@ -989,6 +995,88 @@ def cancel_thread(
         thread_id=thread_id,
         cancelled=cancelled,
         status="cancelled" if cancelled else "not_running",
+    )
+
+
+@app.get("/api/v1/threads/{thread_id}/queue", response_model=ThreadQueueResponse)
+def get_thread_queue(
+    thread_id: str,
+    _auth=Depends(authenticate_user),
+):
+    """実行中キューの内容（積まれた順、position は1始まり）。"""
+    if _find_thread(thread_id) is None:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    raw_items = RunQueue.items(thread_id)
+    items = [ThreadQueueItem(**raw) for raw in raw_items]
+    return ThreadQueueResponse(
+        thread_id=thread_id,
+        items=items,
+        total=len(items),
+        running=ReplyDispatcher.is_running(thread_id),
+    )
+
+
+@app.post(
+    "/api/v1/threads/{thread_id}/queue",
+    response_model=ThreadQueueAddResponse,
+    status_code=202,
+)
+def enqueue_thread_message(
+    thread_id: str,
+    req: ThreadQueueAddRequest,
+    _auth=Depends(authenticate_user),
+):
+    """実行中キューに次の指示を積む。実行中 run が無ければその場で dispatch する。
+
+    多重 dispatch を防ぐため、実行中判定と spawn はスレッド単位ロックで直列化される。
+    """
+    summary = _find_thread(thread_id)
+    if not summary:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    # 積む時点のポリシー/workspace を反映したスナップショットを保持する
+    summary = apply_state_override(summary, get_state_store().get_thread_state(thread_id))
+    message = (req.message or "").strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="Queue message must not be empty")
+    try:
+        item = RunQueue.enqueue(summary, message)
+        pid = RunQueue.pump(summary)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except NotImplementedError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    total = RunQueue.count(thread_id)
+    return ThreadQueueAddResponse(
+        thread_id=thread_id,
+        item_id=item.id,
+        status="dispatched" if pid else "queued",
+        pid=pid,
+        position=0 if pid else total,
+        total=total,
+    )
+
+
+@app.delete(
+    "/api/v1/threads/{thread_id}/queue/{item_id}",
+    response_model=ThreadQueueDeleteResponse,
+)
+def delete_thread_queue_item(
+    thread_id: str,
+    item_id: str,
+    _auth=Depends(authenticate_user),
+):
+    """キューから1件取り消す（実行中 run や dispatch 済み項目には影響しない）。"""
+    if _find_thread(thread_id) is None:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    removed = RunQueue.remove(thread_id, item_id)
+    return ThreadQueueDeleteResponse(
+        thread_id=thread_id,
+        item_id=item_id,
+        removed=removed,
+        status="removed" if removed else "not_found",
+        remaining=RunQueue.count(thread_id),
     )
 
 

@@ -55,7 +55,7 @@
     ポーリング間隔より短く start→finish した run は観測できず通知されない（B51 で解消する既知の制約）。
 - [x] **B51 (bridge) 通知用の差分API**: `GET /api/v1/runs?since=<epoch>&finished_only=true` を追加。
   返信ログやDBを増やさず、既存 `_last_runs` をフィルタするだけ。pytest 追加。
-- [ ] **B52 (bridge) 実行中キュー**: `POST /api/v1/threads/{id}/queue`（本文）、`GET /api/v1/threads/{id}/queue`、`DELETE .../queue/{item_id}`。
+- [x] **B52 (bridge) 実行中キュー**: `POST /api/v1/threads/{id}/queue`（本文）、`GET /api/v1/threads/{id}/queue`、`DELETE .../queue/{item_id}`。
   実行中に積まれ、run 終了時に自動で次を dispatch。多重 dispatch を防ぐためスレッド単位のロックを持つ。
   bridge 再起動でキューは失われてよい（sqlite 永続は任意）。pytest 追加（積む/取り消す/順次実行）。
 - [ ] **B53 (android) キューUI**: 実行中に送信すると「キューに追加」になり、残件数を表示。取り消し可。

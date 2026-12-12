@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import tempfile
 import urllib.request
+import uuid
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
@@ -936,6 +937,12 @@ class ReplyDispatcher:
                         # 終了後も「完了/失敗」を表示できるよう直近runとして保持
                         cls._last_runs[thread.id] = record
                         cls._runs.pop(thread.id, None)
+                # 実行中キュー(B52): この run が終わったので次の指示があれば自動で dispatch する
+                try:
+                    RunQueue.pump(thread)
+                except Exception:
+                    # 次の1件が起動できなくても reaper を壊さない（失敗項目は pump 側で捨てる）
+                    pass
 
         threading.Thread(target=_reap, daemon=True).start()
         return proc.pid
@@ -1071,6 +1078,140 @@ class ReplyDispatcher:
 
         threading.Thread(target=_reap, daemon=True).start()
         return proc.pid
+
+
+class QueueItem:
+    """実行中キューに積まれた1件の指示。"""
+
+    __slots__ = ("id", "thread_id", "message", "created_at", "thread")
+
+    def __init__(self, thread: ThreadSummary, message: str):
+        self.id = uuid.uuid4().hex
+        self.thread_id = thread.id
+        self.message = message
+        self.created_at = time.time()
+        # enqueue 時点のスレッド情報（workspace / exec_policy / external_id）を保持する
+        self.thread = thread
+
+    def to_dict(self, position: int) -> dict:
+        return {
+            "id": self.id,
+            "thread_id": self.thread_id,
+            "message": self.message,
+            "created_at": datetime.fromtimestamp(self.created_at, timezone.utc).isoformat(),
+            "position": position,
+        }
+
+
+class RunQueue:
+    """スレッドごとの実行中キュー（メモリ保持。bridge 再起動で失われるのは仕様）。
+
+    - 実行中のスレッドに積まれた指示は run 終了時に1件ずつ自動 dispatch される
+      （ReplyDispatcher の reaper から pump を呼ぶ）。
+    - スレッド単位のロックで「同じスレッドを同時に2本 spawn する」事故を防ぐ。
+    """
+
+    _lock = threading.Lock()
+    _items: Dict[str, List[QueueItem]] = {}
+    _thread_locks: Dict[str, threading.Lock] = {}
+
+    @classmethod
+    def _thread_lock(cls, thread_id: str) -> threading.Lock:
+        with cls._lock:
+            lock = cls._thread_locks.get(thread_id)
+            if lock is None:
+                lock = threading.Lock()
+                cls._thread_locks[thread_id] = lock
+            return lock
+
+    @classmethod
+    def items(cls, thread_id: str) -> List[dict]:
+        with cls._lock:
+            entries = list(cls._items.get(thread_id) or [])
+        return [e.to_dict(position=i + 1) for i, e in enumerate(entries)]
+
+    @classmethod
+    def count(cls, thread_id: str) -> int:
+        with cls._lock:
+            return len(cls._items.get(thread_id) or [])
+
+    @classmethod
+    def enqueue(cls, thread: ThreadSummary, message: str) -> QueueItem:
+        text = (message or "").strip()
+        if not text:
+            raise ValueError("Queue message must not be empty")
+        item = QueueItem(thread=thread, message=text)
+        with cls._lock:
+            cls._items.setdefault(thread.id, []).append(item)
+        return item
+
+    @classmethod
+    def remove(cls, thread_id: str, item_id: str) -> bool:
+        with cls._lock:
+            entries = cls._items.get(thread_id)
+            if not entries:
+                return False
+            for idx, entry in enumerate(entries):
+                if entry.id == item_id:
+                    entries.pop(idx)
+                    if not entries:
+                        cls._items.pop(thread_id, None)
+                    return True
+        return False
+
+    @classmethod
+    def _drop(cls, thread_id: str, item_id: str) -> None:
+        """dispatch 済み（または起動失敗）の項目を先頭から取り除く。"""
+        with cls._lock:
+            entries = cls._items.get(thread_id)
+            if not entries:
+                return
+            for idx, entry in enumerate(entries):
+                if entry.id == item_id:
+                    entries.pop(idx)
+                    break
+            if not entries:
+                cls._items.pop(thread_id, None)
+
+    @classmethod
+    def pump(cls, thread: ThreadSummary) -> Optional[int]:
+        """実行中でなければキューの先頭を1件 dispatch して pid を返す。
+
+        スレッドロックの中で「実行中判定 → dispatch」を行うので、
+        reply 経由の dispatch と競合しても二重起動しない。
+        """
+        lock = cls._thread_lock(thread.id)
+        with lock:
+            if ReplyDispatcher.is_running(thread.id):
+                return None
+            with cls._lock:
+                entries = cls._items.get(thread.id) or []
+                if not entries:
+                    return None
+                item = entries[0]
+            try:
+                pid = ReplyDispatcher.dispatch(item.thread, item.message)
+            except Exception:
+                # 起動できない項目を残すと reaper のたびに再試行し続けるので捨てる
+                cls._drop(thread.id, item.id)
+                raise
+            cls._drop(thread.id, item.id)
+            return pid
+
+    @classmethod
+    def dispatch_now(cls, thread: ThreadSummary, message: str) -> int:
+        """reply 用の即時 dispatch。pump と同じスレッドロックで直列化する。"""
+        lock = cls._thread_lock(thread.id)
+        with lock:
+            return ReplyDispatcher.dispatch(thread, message)
+
+    @classmethod
+    def reset(cls) -> None:
+        """テスト用: 全キューとロックを破棄する。"""
+        with cls._lock:
+            cls._items.clear()
+            cls._thread_locks.clear()
+
 
 def _parse_model_registry() -> Dict[str, List[str]]:
     path = os.environ.get(

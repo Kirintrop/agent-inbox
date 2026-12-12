@@ -117,6 +117,43 @@ class ThreadReplyResponse(BaseModel):
     requested_exec_policy: str = "yolo"
     policy_note: Optional[str] = None
 
+class ThreadQueueAddRequest(BaseModel):
+    message: str
+
+
+class ThreadQueueItem(BaseModel):
+    id: str
+    thread_id: str
+    message: str
+    created_at: str
+    position: int
+
+
+class ThreadQueueResponse(BaseModel):
+    thread_id: str
+    items: list[ThreadQueueItem]
+    total: int
+    running: bool = False
+
+
+class ThreadQueueAddResponse(BaseModel):
+    thread_id: str
+    item_id: str
+    # dispatched = 実行中 run が無かったので即時 dispatch した / queued = 先行 run の後ろに積んだ
+    status: Literal["queued", "dispatched"]
+    pid: Optional[int] = None
+    position: int = 0
+    total: int = 0
+
+
+class ThreadQueueDeleteResponse(BaseModel):
+    thread_id: str
+    item_id: str
+    removed: bool
+    status: Literal["removed", "not_found"]
+    remaining: int = 0
+
+
 class ThreadCreateRequest(BaseModel):
     agent: Literal["agy", "hermes", "opencode"] = "agy"
     prompt: str

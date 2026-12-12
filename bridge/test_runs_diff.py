@@ -106,8 +106,10 @@ def test_finished_only_without_since_returns_all_sorted_desc(client):
 def test_since_boundary_is_exclusive(client):
     headers = _auth_headers(client)
     now = time.time()
-    _track_finished(_record("hermes:edge", now - 10, now - 5, 0))
-    exact = f"{now - 5:.6f}"
+    # finished_at と since を同じ10進表現にして、丸め誤差で境界判定がぶれないようにする
+    edge = float(f"{now - 5:.3f}")
+    _track_finished(_record("hermes:edge", now - 10, edge, 0))
+    exact = f"{edge:.6f}"
 
     # finished_at == since は含めない（watermark 方式で二重通知しないため）
     body = client.get(f"/api/v1/runs?finished_only=true&since={exact}", headers=headers).json()
