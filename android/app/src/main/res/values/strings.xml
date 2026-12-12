@@ -107,6 +107,9 @@
     <string name="shortcut_continue">Continue</string>
     <string name="shortcut_save_memo">Save memo</string>
     <string name="cancel_run">Stop</string>
+    <string name="queue_add_message">Add to queue</string>
+    <string name="queue_waiting">Queued: %1$d</string>
+    <string name="queue_remove_item">Remove from queue</string>
     <string name="run_cancelled">Stopped agent execution</string>
     <string name="rewind_here">Rewind to here</string>
     <string name="rewind_confirm_title">Rewind conversation?</string>

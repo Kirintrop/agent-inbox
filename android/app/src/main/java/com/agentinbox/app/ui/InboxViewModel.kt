@@ -28,6 +28,10 @@ import com.agentinbox.app.data.ThreadExportResponse
 import com.agentinbox.app.data.ThreadMessage
 import com.agentinbox.app.data.ThreadStatePatch
 import com.agentinbox.app.data.ThreadRunStatus
+import com.agentinbox.app.data.ReplyRoute
+import com.agentinbox.app.data.ThreadQueueResponse
+import com.agentinbox.app.data.resolveReplyRoute
+import com.agentinbox.app.data.shouldKeepPolling
 import com.agentinbox.app.data.ThreadStatsResponse
 import com.agentinbox.app.data.ThreadSummary
 import com.agentinbox.app.data.UnauthorizedException
@@ -93,6 +97,8 @@ data class InboxUiState(
     val isUpdating: Boolean = false,
     val updateError: String? = null,
     val isSendingReply: Boolean = false,
+    val queue: ThreadQueueResponse? = null,
+    val cancellingQueueItemId: String? = null,
     val isCancelling: Boolean = false,
     val isRewinding: Boolean = false,
     val runStatus: ThreadRunStatus? = null,
@@ -604,6 +610,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     selectedThreadId = null,
                     selectedDetail = null,
                     runStatus = null,
+                    queue = null,
                     hasOlderMessages = false,
                     isLoadingOlderMessages = false,
                     totalMessageCount = 0
@@ -618,6 +625,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 selectedThreadId = threadId,
                 isLoadingDetail = true,
+                queue = null,
                 hasOlderMessages = false,
                 isLoadingOlderMessages = false,
                 totalMessageCount = 0
@@ -969,6 +977,20 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
 
         val threadId = detail.id
         val prevCount = detail.messages.size
+
+        // 実行中の送信はキューに積む（多重 dispatch を避ける。B53）
+        val isRunActive = detail.status == "running" || _uiState.value.runStatus?.running == true
+        if (resolveReplyRoute(isRunActive) == ReplyRoute.ENQUEUE) {
+            enqueueReply(
+                auth = auth,
+                threadId = threadId,
+                composed = composed,
+                detail = detail,
+                clearDraft = clearDraft
+            )
+            return
+        }
+
         viewModelScope.launch {
             _uiState.update { it.copy(isSendingReply = true, errorMessage = null) }
             runCatching {
@@ -1004,6 +1026,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                         draftAttachments = if (clearDraft) state.draftAttachments - threadId else state.draftAttachments,
                         selectedDetail = updatedDetail,
                         threads = updatedList,
+                        queue = null,
                         // 最初のポーリングを待たずに経過時間カウントを始める
                         runStatus = ThreadRunStatus(
                             threadId = threadId,
@@ -1023,6 +1046,132 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(isSendingReply = false) }
                 handleApiError(err)
             }
+        }
+    }
+
+    /** 実行中 run の後ろに積む。積んだ本文はまだメッセージではないのでキュー一覧に出す。 */
+    private fun enqueueReply(
+        auth: AuthConfig?,
+        threadId: String,
+        composed: String,
+        detail: ThreadDetail,
+        clearDraft: Boolean
+    ) {
+        if (auth == null) return
+        val prevCount = detail.messages.size
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSendingReply = true, errorMessage = null) }
+            runCatching {
+                BridgeApiClient.enqueueReply(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId,
+                    message = composed
+                )
+            }.onSuccess { res ->
+                val queue = runCatching {
+                    BridgeApiClient.getThreadQueue(
+                        baseUrl = auth.baseUrl,
+                        accessToken = auth.accessToken,
+                        threadId = threadId
+                    )
+                }.getOrNull()
+                // 空いていた場合は bridge が即時 dispatch するので、通常送信と同じ見た目にする
+                val dispatched = res.status == "dispatched"
+                val optimistic = if (dispatched) {
+                    ThreadMessage(
+                        id = "local-${System.currentTimeMillis()}",
+                        role = "user",
+                        content = composed,
+                        toolName = null,
+                        timestamp = ""
+                    )
+                } else null
+                _uiState.update { state ->
+                    val updatedDetail = state.selectedDetail?.let { d ->
+                        if (d.id == threadId) {
+                            d.copy(
+                                status = "running",
+                                messages = if (optimistic != null) d.messages + optimistic else d.messages
+                            )
+                        } else d
+                    }
+                    state.copy(
+                        isSendingReply = false,
+                        drafts = if (clearDraft) state.drafts - threadId else state.drafts,
+                        draftAttachments = if (clearDraft) state.draftAttachments - threadId else state.draftAttachments,
+                        selectedDetail = updatedDetail,
+                        threads = state.threads.map { t ->
+                            if (t.id == threadId) t.copy(status = "running") else t
+                        },
+                        queue = queue ?: state.queue,
+                        runStatus = if (dispatched) {
+                            ThreadRunStatus(
+                                threadId = threadId,
+                                agent = detail.agent,
+                                running = true,
+                                startedAt = queue?.items?.firstOrNull()?.createdAt ?: "",
+                                tail = emptyList()
+                            )
+                        } else state.runStatus
+                    )
+                }
+                if (clearDraft) {
+                    draftSaveJob?.cancel()
+                    store.saveDrafts(_uiState.value.drafts)
+                }
+                // アプリ外で始まった run でも、積んだ以上は終了まで追跡する
+                startReplyPolling(threadId, prevCount)
+            }.onFailure { err ->
+                _uiState.update { it.copy(isSendingReply = false) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    /** キューから1件取り消す（実行中 run には影響しない）。 */
+    fun cancelQueueItem(itemId: String) {
+        val auth = _uiState.value.auth ?: return
+        val threadId = _uiState.value.selectedThreadId ?: return
+        if (_uiState.value.cancellingQueueItemId != null) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(cancellingQueueItemId = itemId, errorMessage = null) }
+            runCatching {
+                BridgeApiClient.deleteQueueItem(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId,
+                    itemId = itemId
+                )
+            }.onSuccess {
+                _uiState.update { state ->
+                    val current = state.queue
+                    val remaining = current?.items?.filterNot { it.id == itemId } ?: emptyList()
+                    state.copy(
+                        cancellingQueueItemId = null,
+                        queue = current?.copy(items = remaining, total = remaining.size)
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(cancellingQueueItemId = null) }
+                handleApiError(err)
+            }
+        }
+    }
+
+    /** キューの残件数を取り直す（スレッドを開いた時・ポーリング外の更新用）。 */
+    private fun refreshQueue(threadId: String) {
+        val auth = _uiState.value.auth ?: return
+        viewModelScope.launch {
+            val queue = runCatching {
+                BridgeApiClient.getThreadQueue(
+                    baseUrl = auth.baseUrl,
+                    accessToken = auth.accessToken,
+                    threadId = threadId
+                )
+            }.getOrNull() ?: return@launch
+            if (_uiState.value.selectedThreadId != threadId) return@launch
+            _uiState.update { it.copy(queue = queue) }
         }
     }
 
@@ -1259,6 +1408,14 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }.getOrNull()
 
+                val queue = runCatching {
+                    BridgeApiClient.getThreadQueue(
+                        baseUrl = auth.baseUrl,
+                        accessToken = auth.accessToken,
+                        threadId = threadId
+                    )
+                }.getOrNull()
+
                 val fetched = runCatching {
                     BridgeApiClient.getThreadDetail(
                         baseUrl = auth.baseUrl,
@@ -1279,20 +1436,23 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                             selectedDetail = fetched.copy(messages = mergedMessages),
                             hasOlderMessages = if (keepOptimistic) state.hasOlderMessages else false,
                             totalMessageCount = if (keepOptimistic) state.totalMessageCount else mergedMessages.size,
-                            runStatus = run ?: state.runStatus
+                            runStatus = run ?: state.runStatus,
+                            queue = queue ?: state.queue
                         )
                     }
                 }
 
                 val runningNow = run?.running ?: (fetched.status == "running")
-                if (!runningNow) {
+                val queuedNow = queue?.total ?: 0
+                // キューが残っていれば bridge が次を自動 dispatch するので監視を続ける
+                if (shouldKeepPolling(runningNow, queuedNow)) {
+                    idleStreak = 0
+                } else {
                     idleStreak += 1
                     if (fetched.messages.size > initialMessageCount || idleStreak >= 3) {
                         refreshThreads()
                         return@launch
                     }
-                } else {
-                    idleStreak = 0
                 }
             }
         }
@@ -1300,7 +1460,10 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 実行中スレッドを開いた時にライブ状態の追跡を始める。 */
     private fun startRunTrackingIfNeeded(detail: ThreadDetail) {
-        if (detail.status == "running" && !detail.id.startsWith("pending-new-")) {
+        if (detail.id.startsWith("pending-new-")) return
+        // 積まれたままの指示は実行中でなくても表示したいので、開いた時点で残件数を取り直す
+        refreshQueue(detail.id)
+        if (detail.status == "running") {
             startReplyPolling(detail.id, detail.messages.size)
         }
     }

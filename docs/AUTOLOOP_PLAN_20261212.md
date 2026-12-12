@@ -58,7 +58,7 @@
 - [x] **B52 (bridge) 実行中キュー**: `POST /api/v1/threads/{id}/queue`（本文）、`GET /api/v1/threads/{id}/queue`、`DELETE .../queue/{item_id}`。
   実行中に積まれ、run 終了時に自動で次を dispatch。多重 dispatch を防ぐためスレッド単位のロックを持つ。
   bridge 再起動でキューは失われてよい（sqlite 永続は任意）。pytest 追加（積む/取り消す/順次実行）。
-- [ ] **B53 (android) キューUI**: 実行中に送信すると「キューに追加」になり、残件数を表示。取り消し可。
+- [x] **B53 (android) キューUI**: 実行中に送信すると「キューに追加」になり、残件数を表示。取り消し可。
 - [ ] **B54 統合実測**: 隔離bridge(:8766)で、実行中に2件積む→順に走る→通知対象になる、を実ログで示す。
   ポリシー3種で実際に渡る argv を実測して docs に表で残す。
 - [ ] **B55 (bridge) キューの再起動耐性**: キューを sqlite に永続化し、bridge 再起動後も残る。実行中 run が消えた場合は

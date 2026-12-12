@@ -235,6 +235,7 @@ class MainActivity : ComponentActivity() {
                             onSendReply = { text, clearDraft -> viewModel.sendReply(text, clearDraft) },
                             onDraftChange = { threadId, text -> viewModel.updateDraft(threadId, text) },
                             onCancelRun = { viewModel.cancelActiveRun() },
+                            onCancelQueueItem = { itemId -> viewModel.cancelQueueItem(itemId) },
                             onRewindMessage = { msgId, inclusive -> viewModel.rewindToMessage(msgId, inclusive) },
                             onReloadThread = { viewModel.refreshThreads() },
                             onLoadOlderMessages = { viewModel.loadOlderMessages() },

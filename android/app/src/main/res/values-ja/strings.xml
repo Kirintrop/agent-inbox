@@ -106,6 +106,9 @@
     <string name="shortcut_continue">続けて</string>
     <string name="shortcut_save_memo">メモ保存</string>
     <string name="cancel_run">停止</string>
+    <string name="queue_add_message">キューに追加</string>
+    <string name="queue_waiting">キュー待ち %1$d件</string>
+    <string name="queue_remove_item">キューから取り消す</string>
     <string name="run_cancelled">エージェントの実行を停止しました</string>
     <string name="rewind_here">ここまで巻き戻す</string>
     <string name="rewind_confirm_title">会話を巻き戻しますか？</string>

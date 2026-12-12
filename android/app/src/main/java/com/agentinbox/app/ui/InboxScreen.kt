@@ -157,6 +157,7 @@ import com.agentinbox.app.data.ThreadExportResponse
 import com.agentinbox.app.data.UploadResponse
 import com.agentinbox.app.data.ThreadMessage
 import com.agentinbox.app.data.ThreadRunStatus
+import com.agentinbox.app.data.ThreadQueueItem
 import com.agentinbox.app.data.formatElapsed
 import com.agentinbox.app.data.isWorthShowing
 import com.agentinbox.app.data.liveElapsedSeconds
@@ -205,6 +206,7 @@ fun InboxScreen(
     onSendReply: (String, Boolean) -> Unit,
     onDraftChange: (threadId: String, text: String) -> Unit,
     onCancelRun: () -> Unit,
+    onCancelQueueItem: (String) -> Unit = {},
     onRewindMessage: (messageId: String, inclusive: Boolean) -> Unit,
     onReloadThread: () -> Unit,
     onLoadOlderMessages: () -> Unit = {},
@@ -445,6 +447,9 @@ fun InboxScreen(
                                 onExportThread = onExportThread,
                                 onSendReply = onSendReply,
                                 onCancelRun = onCancelRun,
+                                queueItems = state.queue?.items.orEmpty(),
+                                cancellingQueueItemId = state.cancellingQueueItemId,
+                                onCancelQueueItem = onCancelQueueItem,
                                 onRewindMessage = onRewindMessage,
                                 onReload = onReloadThread,
                                 hasOlderMessages = state.hasOlderMessages,
@@ -536,6 +541,9 @@ fun InboxScreen(
                             onExportThread = onExportThread,
                             onSendReply = onSendReply,
                             onCancelRun = onCancelRun,
+                            queueItems = state.queue?.items.orEmpty(),
+                            cancellingQueueItemId = state.cancellingQueueItemId,
+                            onCancelQueueItem = onCancelQueueItem,
                             onRewindMessage = onRewindMessage,
                             onReload = onReloadThread,
                             hasOlderMessages = state.hasOlderMessages,
@@ -1252,6 +1260,9 @@ private fun ThreadDetailPane(
     onSelectNextSession: () -> Unit,
     onUploadAttachment: (Uri) -> Unit,
     onRemoveAttachment: (String) -> Unit,
+    queueItems: List<ThreadQueueItem> = emptyList(),
+    cancellingQueueItemId: String? = null,
+    onCancelQueueItem: (String) -> Unit = {},
     auth: AuthConfig?,
     modifier: Modifier = Modifier
 ) {
@@ -1724,7 +1735,7 @@ private fun ThreadDetailPane(
             onReplyTextChange = onReplyTextChange,
             placeholderResId = R.string.reply_hint,
             isRunning = isRunning,
-            allowSendWhileRunning = detail.agent == "agy",
+            allowSendWhileRunning = true,
             isSendingReply = isSendingReply,
             isCancelling = isCancelling,
             isRewinding = isRewinding,
@@ -1738,6 +1749,9 @@ private fun ThreadDetailPane(
             onUpdateShortcuts = onUpdateShortcuts,
             onSelectPreviousSession = onSelectPreviousSession,
             onSelectNextSession = onSelectNextSession,
+            queuedItems = queueItems,
+            cancellingQueueItemId = cancellingQueueItemId,
+            onCancelQueuedItem = onCancelQueueItem,
             execPolicy = detail.execPolicy,
             // 楽観プレースホルダ（作成中）にはまだ PATCH できない
             onExecPolicyChange = if (detail.id.startsWith("pending-new-")) null else onExecPolicyChange,

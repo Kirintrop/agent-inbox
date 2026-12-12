@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Stop
@@ -59,11 +61,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.agentinbox.app.R
 import com.agentinbox.app.data.ReplyShortcut
 import com.agentinbox.app.data.EXEC_POLICY_YOLO
+import com.agentinbox.app.data.ThreadQueueItem
 import com.agentinbox.app.data.normalizeAgentName
+import com.agentinbox.app.data.queuePreview
 import com.agentinbox.app.data.ShortcutActionType
 import com.agentinbox.app.data.UploadResponse
 
@@ -387,7 +392,10 @@ internal fun ChatInputBar(
     execPolicy: String = EXEC_POLICY_YOLO,
     onExecPolicyChange: ((String) -> Unit)? = null,
     onUploadAttachment: (Uri) -> Unit,
-    onRemoveAttachment: (String) -> Unit
+    onRemoveAttachment: (String) -> Unit,
+    queuedItems: List<ThreadQueueItem> = emptyList(),
+    cancellingQueueItemId: String? = null,
+    onCancelQueuedItem: (String) -> Unit = {}
 ) {
     val clipboardManager = LocalClipboardManager.current
     var editingShortcut by remember { mutableStateOf<ReplyShortcut?>(null) }
@@ -495,6 +503,14 @@ internal fun ChatInputBar(
                     selected = execPolicy,
                     enabled = !isSendingReply,
                     onSelect = onExecPolicyChange
+                )
+            }
+
+            if (queuedItems.isNotEmpty()) {
+                QueueStrip(
+                    items = queuedItems,
+                    cancellingItemId = cancellingQueueItemId,
+                    onCancelItem = onCancelQueuedItem
                 )
             }
 
@@ -680,13 +696,72 @@ internal fun ChatInputBar(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = stringResource(R.string.send_reply),
+                            contentDescription = stringResource(
+                                if (isRunning) R.string.queue_add_message else R.string.send_reply
+                            ),
                             tint = if (canSend) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 実行中に積まれた指示の一覧（残件数 + 1件ずつ取り消し）。
+ * 積んだ本文はまだメッセージではないので、ここでプレビューを見せる。
+ */
+@Composable
+private fun QueueStrip(
+    items: List<ThreadQueueItem>,
+    cancellingItemId: String?,
+    onCancelItem: (String) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Text(
+                text = stringResource(R.string.queue_waiting, items.size),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            items.forEachIndexed { index, item ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${item.position.takeIf { it > 0 } ?: (index + 1)}. ${queuePreview(item.message)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { onCancelItem(item.id) },
+                        enabled = cancellingItemId == null,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        if (cancellingItemId == item.id) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.queue_remove_item),
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
                     }
                 }
             }

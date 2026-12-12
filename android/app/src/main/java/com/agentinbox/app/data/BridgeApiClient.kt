@@ -270,6 +270,64 @@ object BridgeApiClient {
         json.decodeFromString(ThreadReplyResponse.serializer(), body)
     }
 
+    /** 実行中キューに積む（実行中 run が無ければ bridge 側で即時実行される）。 */
+    suspend fun enqueueReply(
+        baseUrl: String,
+        accessToken: String,
+        threadId: String,
+        message: String
+    ): ThreadQueueAddResponse = withContext(Dispatchers.IO) {
+        val encodedId = URLEncoder.encode(threadId, "UTF-8")
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/threads/$encodedId/queue"
+        val payload = json.encodeToString(
+            ThreadQueueAddRequest.serializer(),
+            ThreadQueueAddRequest(message = message)
+        )
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .post(payload.toRequestBody(jsonMediaType))
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(ThreadQueueAddResponse.serializer(), body)
+    }
+
+    /** キューの中身（積まれた順、position は1始まり）。 */
+    suspend fun getThreadQueue(
+        baseUrl: String,
+        accessToken: String,
+        threadId: String
+    ): ThreadQueueResponse = withContext(Dispatchers.IO) {
+        val encodedId = URLEncoder.encode(threadId, "UTF-8")
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/threads/$encodedId/queue"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(ThreadQueueResponse.serializer(), body)
+    }
+
+    /** キューから1件取り消す（実行中の run には影響しない）。 */
+    suspend fun deleteQueueItem(
+        baseUrl: String,
+        accessToken: String,
+        threadId: String,
+        itemId: String
+    ): ThreadQueueDeleteResponse = withContext(Dispatchers.IO) {
+        val encodedThread = URLEncoder.encode(threadId, "UTF-8")
+        val encodedItem = URLEncoder.encode(itemId, "UTF-8")
+        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/threads/$encodedThread/queue/$encodedItem"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .delete()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(ThreadQueueDeleteResponse.serializer(), body)
+    }
+
     suspend fun getModels(
         baseUrl: String,
         accessToken: String,

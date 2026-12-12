@@ -176,6 +176,13 @@ data class ThreadReplyRequest(
     val message: String
 )
 
+/** 実行中キューへ積む本文（bridge の ThreadQueueAddRequest と同形）。 */
+@Serializable
+@SerialName("ThreadQueueAddRequest")
+data class ThreadQueueAddRequest(
+    val message: String
+)
+
 @Serializable
 @SerialName("ThreadReplyResponse")
 data class ThreadReplyResponse(
@@ -537,6 +544,81 @@ data class ActiveRunsResponse(
     val runs: List<ThreadRunStatus> = emptyList(),
     val total: Int = 0
 )
+
+/**
+ * 実行中キュー（bridge B52）の1件。
+ * アプリ側では「未実行の指示」として本文プレビューと取り消しボタンにだけ使う。
+ */
+@Serializable
+@SerialName("ThreadQueueItem")
+data class ThreadQueueItem(
+    val id: String,
+    @SerialName("thread_id")
+    val threadId: String,
+    val message: String,
+    @SerialName("created_at")
+    val createdAt: String = "",
+    val position: Int = 0
+)
+
+@Serializable
+@SerialName("ThreadQueueResponse")
+data class ThreadQueueResponse(
+    @SerialName("thread_id")
+    val threadId: String,
+    val items: List<ThreadQueueItem> = emptyList(),
+    val total: Int = 0,
+    val running: Boolean = false
+)
+
+@Serializable
+@SerialName("ThreadQueueAddResponse")
+data class ThreadQueueAddResponse(
+    @SerialName("thread_id")
+    val threadId: String,
+    @SerialName("item_id")
+    val itemId: String,
+    /** queued = 実行中 run の後ろに積んだ / dispatched = 空いていたので即時実行 */
+    val status: String = "queued",
+    val pid: Int? = null,
+    val position: Int = 0,
+    val total: Int = 0
+)
+
+@Serializable
+@SerialName("ThreadQueueDeleteResponse")
+data class ThreadQueueDeleteResponse(
+    @SerialName("thread_id")
+    val threadId: String,
+    @SerialName("item_id")
+    val itemId: String,
+    val removed: Boolean = false,
+    val status: String = "not_found",
+    val remaining: Int = 0
+)
+
+/** 返信を「今すぐ送る」か「キューに積む」か。 */
+enum class ReplyRoute { SEND_NOW, ENQUEUE }
+
+/**
+ * そのスレッドで run が走っている最中の送信は、bridge の /reply を叩かず
+ * /queue に積む（B53）。実行中でなければ従来どおり即時送信。
+ */
+fun resolveReplyRoute(isRunActive: Boolean): ReplyRoute =
+    if (isRunActive) ReplyRoute.ENQUEUE else ReplyRoute.SEND_NOW
+
+/**
+ * ライブ追跡を続けるべきか。run が終わってもキューが残っていれば
+ * bridge が自動で次を dispatch するので、監視を打ち切らない。
+ */
+fun shouldKeepPolling(running: Boolean, queuedCount: Int): Boolean =
+    running || queuedCount > 0
+
+/** キュー表示用の1行プレビュー（長すぎる指示は折る）。 */
+fun queuePreview(message: String, limit: Int = 60): String {
+    val oneLine = message.replace(Regex("\\s+"), " ").trim()
+    return if (oneLine.length <= limit) oneLine else oneLine.take(limit) + "…"
+}
 
 /** 終了済み run のカードを表示しておく時間（実行中は常に表示）。 */
 const val RUN_FINISHED_VISIBLE_MS = 120_000L
