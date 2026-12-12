@@ -165,6 +165,27 @@ class ThreadCancelResponse(BaseModel):
     status: Literal["cancelled", "not_running"]
 
 
+class ThreadRunStatus(BaseModel):
+    """実行中/直近終了したエージェント実行のライブ状態。"""
+
+    thread_id: str
+    agent: Optional[str] = None
+    running: bool = False
+    pid: Optional[int] = None
+    started_at: Optional[str] = None
+    finished_at: Optional[str] = None
+    elapsed_seconds: float = 0.0
+    exit_code: Optional[int] = None
+    tail: list[str] = []
+    log_path: Optional[str] = None
+    workspace: Optional[str] = None
+
+
+class ActiveRunsResponse(BaseModel):
+    runs: list[ThreadRunStatus]
+    total: int
+
+
 class ThreadRewindRequest(BaseModel):
     message_id: str
     inclusive: bool = False

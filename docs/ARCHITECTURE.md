@@ -72,6 +72,9 @@ flowchart TB
 - `GET /api/v1/threads/{id}`（スレッド詳細＋メッセージ一覧）
 - `PATCH /api/v1/threads/{id}/state`（`unread`, `starred`, `archived`, `labels` 更新）
 - `POST /api/v1/threads/{id}/reply`（Phase 1後半〜2: メッセージ送信・再開）
+- `POST /api/v1/threads/{id}/cancel`（実行中エージェントの停止）
+- `GET /api/v1/threads/{id}/run`（実行中ジョブのライブ状態: `running` / `elapsed_seconds` / `exit_code` / ログ末尾 `tail`。未実行でも 200 + `running=false`）
+- `GET /api/v1/runs`（同時に走っている全実行の一覧）
 
 ## セキュリティ＆利用規約（ToS）絶対遵守ルール
 

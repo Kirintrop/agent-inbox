@@ -25,6 +25,7 @@ import com.agentinbox.app.data.ThreadDetail
 import com.agentinbox.app.data.ThreadExportResponse
 import com.agentinbox.app.data.ThreadMessage
 import com.agentinbox.app.data.ThreadStatePatch
+import com.agentinbox.app.data.ThreadRunStatus
 import com.agentinbox.app.data.ThreadStatsResponse
 import com.agentinbox.app.data.ThreadSummary
 import com.agentinbox.app.data.UnauthorizedException
@@ -60,6 +61,13 @@ import java.text.Normalizer
 
 const val NEW_SESSION_THREAD_ID = "__new_session__"
 
+/** 返信後のライブ追跡: 何秒間隔で状態を取りに行くか。 */
+const val REPLY_POLL_INTERVAL_MS = 2500L
+/** 返信後のライブ追跡を打ち切るまでの上限（長時間ジョブを取りこぼさない範囲で）。 */
+const val REPLY_POLL_MAX_MINUTES = 60
+/** 実行ログのうち画面に出す末尾行数。 */
+const val RUN_TAIL_LINES = 8
+
 enum class InboxFilter { ALL, UNREAD, STARRED, ARCHIVED, PINNED, RUNNING, SNOOZED }
 
 data class InboxUiState(
@@ -85,6 +93,7 @@ data class InboxUiState(
     val isSendingReply: Boolean = false,
     val isCancelling: Boolean = false,
     val isRewinding: Boolean = false,
+    val runStatus: ThreadRunStatus? = null,
     val isCreatingSession: Boolean = false,
     val availableModels: Map<String, List<ModelOption>> = emptyMap(),
     val isLoadingModels: Boolean = false,
@@ -589,6 +598,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     selectedThreadId = null,
                     selectedDetail = null,
+                    runStatus = null,
                     hasOlderMessages = false,
                     isLoadingOlderMessages = false,
                     totalMessageCount = 0
@@ -634,6 +644,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     if (detail.unread) {
                         applyStatePatch(threadId, ThreadStatePatch(unread = false))
                     }
+                    startRunTrackingIfNeeded(detail)
                     return@launch
                 }
             }
@@ -656,6 +667,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                 if (detail.unread) {
                     applyStatePatch(threadId, ThreadStatePatch(unread = false))
                 }
+                startRunTrackingIfNeeded(detail)
             }.onFailure { err ->
                 handleApiError(err, stopDetailLoading = true)
             }
@@ -981,7 +993,15 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                         drafts = if (clearDraft) state.drafts - threadId else state.drafts,
                         draftAttachments = if (clearDraft) state.draftAttachments - threadId else state.draftAttachments,
                         selectedDetail = updatedDetail,
-                        threads = updatedList
+                        threads = updatedList,
+                        // 最初のポーリングを待たずに経過時間カウントを始める
+                        runStatus = ThreadRunStatus(
+                            threadId = threadId,
+                            agent = detail.agent,
+                            running = true,
+                            startedAt = res.queuedAt,
+                            tail = emptyList()
+                        )
                     )
                 }
                 if (clearDraft) {
@@ -1164,6 +1184,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                         isCancelling = false,
                         selectedDetail = updatedDetail,
                         threads = updatedList,
+                        runStatus = state.runStatus?.copy(running = false),
                         errorMessage = getApplication<Application>().getString(R.string.run_cancelled)
                     )
                 }
@@ -1211,17 +1232,30 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
     private fun startReplyPolling(threadId: String, initialMessageCount: Int) {
         replyPollJob?.cancel()
         replyPollJob = viewModelScope.launch {
-            repeat(30) {
-                delay(3000)
+            // 実行ログ付きでライブ状態を取り、終わるまで諦めない（長時間ジョブ対策）
+            val deadlineMillis = System.currentTimeMillis() + REPLY_POLL_MAX_MINUTES * 60_000L
+            var idleStreak = 0
+            while (System.currentTimeMillis() < deadlineMillis) {
+                delay(REPLY_POLL_INTERVAL_MS)
                 val auth = _uiState.value.auth ?: return@launch
                 if (_uiState.value.selectedThreadId != threadId) return@launch
+
+                val run = runCatching {
+                    BridgeApiClient.getThreadRun(
+                        baseUrl = auth.baseUrl,
+                        accessToken = auth.accessToken,
+                        threadId = threadId,
+                        tailLines = RUN_TAIL_LINES
+                    )
+                }.getOrNull()
+
                 val fetched = runCatching {
                     BridgeApiClient.getThreadDetail(
                         baseUrl = auth.baseUrl,
                         accessToken = auth.accessToken,
                         threadId = threadId
                     )
-                }.getOrNull() ?: return@repeat
+                }.getOrNull() ?: continue
 
                 if (_uiState.value.selectedThreadId == threadId) {
                     _uiState.update { state ->
@@ -1234,15 +1268,30 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                         state.copy(
                             selectedDetail = fetched.copy(messages = mergedMessages),
                             hasOlderMessages = if (keepOptimistic) state.hasOlderMessages else false,
-                            totalMessageCount = if (keepOptimistic) state.totalMessageCount else mergedMessages.size
+                            totalMessageCount = if (keepOptimistic) state.totalMessageCount else mergedMessages.size,
+                            runStatus = run ?: state.runStatus
                         )
                     }
                 }
-                if (fetched.status != "running" && fetched.messages.size > initialMessageCount) {
-                    refreshThreads()
-                    return@launch
+
+                val runningNow = run?.running ?: (fetched.status == "running")
+                if (!runningNow) {
+                    idleStreak += 1
+                    if (fetched.messages.size > initialMessageCount || idleStreak >= 3) {
+                        refreshThreads()
+                        return@launch
+                    }
+                } else {
+                    idleStreak = 0
                 }
             }
+        }
+    }
+
+    /** 実行中スレッドを開いた時にライブ状態の追跡を始める。 */
+    private fun startRunTrackingIfNeeded(detail: ThreadDetail) {
+        if (detail.status == "running" && !detail.id.startsWith("pending-new-")) {
+            startReplyPolling(detail.id, detail.messages.size)
         }
     }
 

@@ -550,9 +550,107 @@ class OpenCodeAdapter:
         return messages
 
 
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+_TAIL_READ_BYTES = 16 * 1024
+
+
+def read_log_tail(log_path: str, max_lines: int = 8) -> List[str]:
+    """実行ログの末尾を読み、進捗表示用の行リストを返す（ANSI制御文字は除去）。"""
+    if max_lines <= 0 or not log_path or not os.path.isfile(log_path):
+        return []
+    try:
+        size = os.path.getsize(log_path)
+        with open(log_path, "rb") as fp:
+            if size > _TAIL_READ_BYTES:
+                fp.seek(size - _TAIL_READ_BYTES)
+                fp.readline()  # 先頭の途中で切れた行は捨てる
+            raw = fp.read()
+    except OSError:
+        return []
+    text = _ANSI_ESCAPE_RE.sub("", raw.decode("utf-8", errors="replace").replace("\r", ""))
+    lines = [ln.rstrip() for ln in text.split("\n")]
+    # dispatch 区切りのヘッダ行は進捗として意味がないので落とす
+    lines = [ln for ln in lines if ln.strip() and not ln.startswith("--- [")]
+    return [ln[:400] for ln in lines[-max_lines:]]
+
+
+class RunRecord:
+    """1回のディスパッチ（エージェント実行）の実行情報。"""
+
+    __slots__ = (
+        "thread_id",
+        "agent",
+        "pid",
+        "started_at",
+        "log_path",
+        "cwd",
+        "proc",
+        "finished_at",
+        "exit_code",
+    )
+
+    def __init__(self, thread_id: str, agent: str, pid: int, started_at: float, log_path: str, cwd: str, proc):
+        self.thread_id = thread_id
+        self.agent = agent
+        self.pid = pid
+        self.started_at = started_at
+        self.log_path = log_path
+        self.cwd = cwd
+        self.proc = proc
+        self.finished_at: Optional[float] = None
+        self.exit_code: Optional[int] = None
+
+    def is_alive(self) -> bool:
+        if self.finished_at is not None:
+            return False
+        if self.proc is None:
+            return False
+        return self.proc.poll() is None
+
+    def to_dict(self, tail_lines: int = 8) -> dict:
+        end = self.finished_at if self.finished_at is not None else time.time()
+        return {
+            "thread_id": self.thread_id,
+            "agent": self.agent,
+            "running": self.is_alive(),
+            "pid": self.pid,
+            "started_at": datetime.fromtimestamp(self.started_at, timezone.utc).isoformat(),
+            "finished_at": (
+                datetime.fromtimestamp(self.finished_at, timezone.utc).isoformat()
+                if self.finished_at is not None
+                else None
+            ),
+            "elapsed_seconds": round(max(0.0, end - self.started_at), 1),
+            "exit_code": self.exit_code,
+            "tail": read_log_tail(self.log_path, tail_lines),
+            "log_path": self.log_path,
+            "workspace": self.cwd,
+        }
+
+
 class ReplyDispatcher:
     _lock = threading.Lock()
     _active_procs: Dict[str, subprocess.Popen] = {}
+    # 実行中 / 直近終了した run（進捗表示用）
+    _runs: Dict[str, RunRecord] = {}
+    _last_runs: Dict[str, RunRecord] = {}
+
+    @classmethod
+    def run_status(cls, thread_id: str, tail_lines: int = 8) -> Optional[dict]:
+        """スレッドの実行状態を返す。未実行なら None。"""
+        with cls._lock:
+            record = cls._runs.get(thread_id) or cls._last_runs.get(thread_id)
+        if record is None:
+            return None
+        return record.to_dict(tail_lines)
+
+    @classmethod
+    def active_runs(cls, tail_lines: int = 1) -> List[dict]:
+        """現在走っている全 run（別スレッド含む）を新しい順で返す。"""
+        with cls._lock:
+            records = list(cls._runs.values())
+        runs = [r.to_dict(tail_lines) for r in records if r.is_alive()]
+        return sorted(runs, key=lambda r: r["started_at"], reverse=True)
 
     @classmethod
     def is_running(cls, thread_id: str) -> bool:
@@ -706,6 +804,15 @@ class ReplyDispatcher:
 
         with cls._lock:
             cls._active_procs[thread.id] = proc
+            cls._runs[thread.id] = RunRecord(
+                thread_id=thread.id,
+                agent=thread.agent,
+                pid=proc.pid,
+                started_at=time.time(),
+                log_path=log_path,
+                cwd=cwd,
+                proc=proc,
+            )
 
         def _reap():
             try:
@@ -725,6 +832,13 @@ class ReplyDispatcher:
                 with cls._lock:
                     if cls._active_procs.get(thread.id) is proc:
                         cls._active_procs.pop(thread.id, None)
+                    record = cls._runs.get(thread.id)
+                    if record is not None and record.proc is proc:
+                        record.finished_at = time.time()
+                        record.exit_code = proc.returncode
+                        # 終了後も「完了/失敗」を表示できるよう直近runとして保持
+                        cls._last_runs[thread.id] = record
+                        cls._runs.pop(thread.id, None)
 
         threading.Thread(target=_reap, daemon=True).start()
         return proc.pid

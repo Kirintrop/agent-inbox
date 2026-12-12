@@ -1237,3 +1237,73 @@ def test_get_thread_messages_filters(client, monkeypatch):
     # invalid role -> 422
     r6 = client.get("/api/v1/threads/hermes:h1/messages", params={"role": "invalid_role"}, headers=headers)
     assert r6.status_code == 422
+
+
+def test_read_log_tail_strips_ansi_and_caps_lines(tmp_path):
+    from agent_inbox_bridge.adapters import read_log_tail
+
+    log = tmp_path / "run.log"
+    log.write_bytes(
+        b"\x1b[32m[ok]\x1b[0m compiling\r\n"
+        b"\n"
+        b"--- [2026-12-12T00:00:00+00:00] dispatch agy:a1 ---\n"
+        + b"line-%d\n" % 42
+        + b"x" * 900 + b"\n"
+    )
+    tail = read_log_tail(str(log), max_lines=5)
+    assert "[ok] compiling" in tail
+    assert not any(line.startswith("--- [") for line in tail)
+    assert "line-42" in tail
+    assert max(len(line) for line in tail) <= 400
+    assert read_log_tail("", 5) == []
+    assert read_log_tail(str(tmp_path / "missing.log"), 5) == []
+
+
+def test_thread_run_status_live(client, tmp_path, monkeypatch):
+    headers = _get_auth_headers(client)
+    fake_bin = tmp_path / "fake_run_agent.sh"
+    fake_bin.write_text(
+        "#!/usr/bin/env bash\n"
+        "echo 'working line 1'\n"
+        "sleep 1.2\n"
+        "echo 'done line 2'\n",
+        encoding="utf-8",
+    )
+    fake_bin.chmod(0o755)
+    monkeypatch.setenv("AGY_BIN", str(fake_bin))
+    monkeypatch.setenv("HERMES_BIN", str(fake_bin))
+    monkeypatch.setenv("AGENT_INBOX_REPLY_LOG_DIR", str(tmp_path / "logs"))
+
+    # 未実行 → running=false で 200（404 にしない: 画面のポーリングを止めない）
+    r_idle = client.get("/api/v1/threads/agy:a1/run", headers=headers)
+    assert r_idle.status_code == 200
+    assert r_idle.json()["running"] is False
+
+    r = client.post("/api/v1/threads/agy:a1/reply", headers=headers, json={"message": "go"})
+    assert r.status_code == 202
+
+    time.sleep(0.5)
+    run = client.get("/api/v1/threads/agy:a1/run", headers=headers).json()
+    assert run["running"] is True
+    assert run["agent"] == "agy"
+    assert run["pid"] > 0
+    assert run["started_at"] is not None
+    assert run["elapsed_seconds"] >= 0.3
+    assert any("working line 1" in line for line in run["tail"])
+
+    active = client.get("/api/v1/runs", headers=headers).json()
+    assert active["total"] >= 1
+    assert any(item["thread_id"] == "agy:a1" for item in active["runs"])
+
+    deadline = time.time() + 10
+    final = run
+    while time.time() < deadline:
+        final = client.get("/api/v1/threads/agy:a1/run", headers=headers).json()
+        if not final["running"]:
+            break
+        time.sleep(0.2)
+    assert final["running"] is False
+    assert final["exit_code"] == 0
+    assert final["finished_at"] is not None
+    assert final["elapsed_seconds"] >= 1.0
+    assert any("done line 2" in line for line in final["tail"])

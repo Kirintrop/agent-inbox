@@ -486,3 +486,70 @@ data class StaleThreadsResponse(
     val total: Int = 0,
     val items: List<ThreadSummary> = emptyList()
 )
+@Serializable
+@SerialName("ThreadRunStatus")
+data class ThreadRunStatus(
+    @SerialName("thread_id")
+    val threadId: String,
+    val agent: String? = null,
+    val running: Boolean = false,
+    val pid: Int? = null,
+    @SerialName("started_at")
+    val startedAt: String? = null,
+    @SerialName("finished_at")
+    val finishedAt: String? = null,
+    @SerialName("elapsed_seconds")
+    val elapsedSeconds: Double = 0.0,
+    @SerialName("exit_code")
+    val exitCode: Int? = null,
+    val tail: List<String> = emptyList(),
+    @SerialName("log_path")
+    val logPath: String? = null,
+    val workspace: String? = null
+) {
+    /** 表示用の経過時間（1時間超は h:mm:ss）。 */
+    fun elapsedLabel(): String {
+        val total = elapsedSeconds.toLong().coerceAtLeast(0L)
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
+    }
+
+    /** 直近ログの最終行（空行は除外済み）。 */
+    fun latestLine(): String? = tail.lastOrNull { it.isNotBlank() }
+
+    /** 終了済みで失敗（exit_code != 0）か。 */
+    fun failed(): Boolean = !running && exitCode != null && exitCode != 0
+}
+
+/** 終了済み run のカードを表示しておく時間（実行中は常に表示）。 */
+const val RUN_FINISHED_VISIBLE_MS = 120_000L
+
+/** ISO8601 文字列を epoch ミリ秒へ。失敗時は null。 */
+fun parseIsoMillis(value: String): Long? =
+    runCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrNull()
+
+/** 実行中、または終了直後だけカードを出す判定。 */
+fun ThreadRunStatus?.isWorthShowing(nowMillis: Long, visibleWindowMs: Long = RUN_FINISHED_VISIBLE_MS): Boolean {
+    val run = this ?: return false
+    if (run.running) return true
+    val finished = run.finishedAt?.let { parseIsoMillis(it) } ?: return false
+    return nowMillis - finished in 0..visibleWindowMs
+}
+
+/** 経過秒は startedAt から毎秒計算し直す（ポーリング間隔に依存させない）。 */
+fun liveElapsedSeconds(run: ThreadRunStatus, nowMillis: Long): Long {
+    val start = run.startedAt?.let { parseIsoMillis(it) }
+    if (start != null) return ((nowMillis - start) / 1000).coerceAtLeast(0L)
+    return run.elapsedSeconds.toLong().coerceAtLeast(0L)
+}
+
+/** mm:ss（1時間以上は h:mm:ss）。 */
+fun formatElapsed(seconds: Long): String {
+    val total = seconds.coerceAtLeast(0L)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
+}

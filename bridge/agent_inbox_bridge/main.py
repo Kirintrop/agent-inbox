@@ -26,6 +26,7 @@ from .adapters import (
     parse_epoch,
 )
 from .models import (
+    ActiveRunsResponse,
     AgentModelsResponse,
     BulkThreadStateRequest,
     BulkThreadStateResponse,
@@ -51,6 +52,7 @@ from .models import (
     ThreadReplyResponse,
     ThreadRewindRequest,
     ThreadRewindResponse,
+    ThreadRunStatus,
     ThreadStatePatch,
     ThreadStatsResponse,
     ThreadSummary,
@@ -944,6 +946,29 @@ def cancel_thread(
         cancelled=cancelled,
         status="cancelled" if cancelled else "not_running",
     )
+
+
+@app.get("/api/v1/runs", response_model=ActiveRunsResponse)
+def list_active_runs(
+    tail: int = Query(default=1, ge=0, le=50),
+    _auth=Depends(authenticate_user),
+):
+    """いま走っている全エージェント実行の一覧（ライブ進捗つき）。"""
+    runs = [ThreadRunStatus(**r) for r in ReplyDispatcher.active_runs(tail_lines=tail)]
+    return ActiveRunsResponse(runs=runs, total=len(runs))
+
+
+@app.get("/api/v1/threads/{thread_id}/run", response_model=ThreadRunStatus)
+def get_thread_run(
+    thread_id: str,
+    tail: int = Query(default=8, ge=0, le=200),
+    _auth=Depends(authenticate_user),
+):
+    """実行中ジョブの経過時間とログ末尾を返す（未実行なら running=false）。"""
+    info = ReplyDispatcher.run_status(thread_id, tail_lines=tail)
+    if info is None:
+        return ThreadRunStatus(thread_id=thread_id, running=False)
+    return ThreadRunStatus(**info)
 
 
 @app.post("/api/v1/threads/{thread_id}/rewind", response_model=ThreadRewindResponse)

@@ -357,6 +357,27 @@ object BridgeApiClient {
         json.decodeFromString(ThreadCancelResponse.serializer(), body)
     }
 
+    suspend fun getThreadRun(
+        baseUrl: String,
+        accessToken: String,
+        threadId: String,
+        tailLines: Int = 8
+    ): ThreadRunStatus = withContext(Dispatchers.IO) {
+        val encodedId = URLEncoder.encode(threadId, "UTF-8")
+        val base = "${normalizeBaseUrl(baseUrl)}/api/v1/threads/$encodedId/run".toHttpUrlOrNull()
+            ?: throw ApiException(0, "Invalid base URL: $baseUrl")
+        val url = base.newBuilder()
+            .addQueryParameter("tail", tailLines.toString())
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(ThreadRunStatus.serializer(), body)
+    }
+
     suspend fun rewindThread(
         baseUrl: String,
         accessToken: String,

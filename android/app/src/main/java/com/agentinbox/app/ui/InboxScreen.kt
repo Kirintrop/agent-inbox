@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -155,6 +156,10 @@ import com.agentinbox.app.data.ThreadDetail
 import com.agentinbox.app.data.ThreadExportResponse
 import com.agentinbox.app.data.UploadResponse
 import com.agentinbox.app.data.ThreadMessage
+import com.agentinbox.app.data.ThreadRunStatus
+import com.agentinbox.app.data.formatElapsed
+import com.agentinbox.app.data.isWorthShowing
+import com.agentinbox.app.data.liveElapsedSeconds
 import com.agentinbox.app.data.ThreadSummary
 import com.agentinbox.app.data.formatFilterChipLabel
 import java.time.Instant
@@ -421,6 +426,7 @@ fun InboxScreen(
                                 isSendingReply = state.isSendingReply,
                                 isCancelling = state.isCancelling,
                                 isRewinding = state.isRewinding,
+                                runStatus = state.runStatus,
                                 isExportingThread = state.isExportingThread,
                                 onToggleStar = onToggleStar,
                                 onToggleUnread = onToggleUnread,
@@ -508,6 +514,7 @@ fun InboxScreen(
                             isSendingReply = state.isSendingReply,
                             isCancelling = state.isCancelling,
                             isRewinding = state.isRewinding,
+                            runStatus = state.runStatus,
                             isExportingThread = state.isExportingThread,
                             onToggleStar = onToggleStar,
                             onToggleUnread = onToggleUnread,
@@ -1055,6 +1062,147 @@ internal fun findMatchingMessageIndices(
 }
 
 @Composable
+private fun AgentRunCard(
+    run: ThreadRunStatus?,
+    fallbackRunning: Boolean,
+    isCancelling: Boolean,
+    onCancelRun: () -> Unit
+) {
+    // ポーリング間隔に依存せず経過時間の時計を毎秒進める
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+    var showLog by remember { mutableStateOf(false) }
+
+    val running = run?.running ?: fallbackRunning
+    val failed = run?.failed() == true
+    val elapsed = if (run != null) liveElapsedSeconds(run, nowMillis) else 0L
+    val elapsedLabel = formatElapsed(elapsed)
+    val latest = run?.latestLine()
+
+    val containerColor = when {
+        running -> MaterialTheme.colorScheme.secondaryContainer
+        failed -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val contentColor = when {
+        running -> MaterialTheme.colorScheme.onSecondaryContainer
+        failed -> MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    // stringResource は composable スコープで解決しておく（非composable なラムダ内では呼べない）
+    val statusText = when {
+        running -> stringResource(R.string.run_running_elapsed, elapsedLabel)
+        failed -> stringResource(R.string.run_failed_elapsed, elapsedLabel)
+        else -> stringResource(R.string.run_done_elapsed, elapsedLabel)
+    }
+
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = run != null) { showLog = true }
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (running) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = contentColor
+                    )
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.weight(1f)
+                )
+                if (running) {
+                    TextButton(onClick = onCancelRun, enabled = !isCancelling) {
+                        Text(
+                            text = stringResource(R.string.run_stop),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+            if (!latest.isNullOrBlank()) {
+                Text(
+                    text = latest,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                )
+            }
+        }
+    }
+
+    if (showLog && run != null) {
+        AlertDialog(
+            onDismissRequest = { showLog = false },
+            title = { Text(stringResource(R.string.run_log_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    run.exitCode?.let { code ->
+                        Text(
+                            text = stringResource(R.string.run_exit_code, code),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (run.tail.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.run_log_empty),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        SelectionContainer {
+                            Text(
+                                text = run.tail.joinToString("\n"),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                            )
+                        }
+                    }
+                    run.logPath?.let { path ->
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = path,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLog = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            }
+        )
+    }
+}
+
+@Composable
 private fun ThreadDetailPane(
     detail: ThreadDetail?,
     initialSearchQuery: String = "",
@@ -1064,6 +1212,7 @@ private fun ThreadDetailPane(
     isSendingReply: Boolean,
     isCancelling: Boolean,
     isRewinding: Boolean,
+    runStatus: ThreadRunStatus? = null,
     isExportingThread: Boolean,
     onToggleStar: (ThreadSummary) -> Unit,
     onToggleUnread: (ThreadSummary) -> Unit,
@@ -1404,8 +1553,9 @@ private fun ThreadDetailPane(
         val listState = rememberLazyListState()
         val detailScope = rememberCoroutineScope()
         val isRunning = detail.status == "running"
+        val showRunCard = isRunning || runStatus.isWorthShowing(System.currentTimeMillis())
         val headerOffset = if (hasOlderMessages) 1 else 0
-        val totalItems = headerOffset + displayedMessages.size + if (isRunning) 1 else 0
+        val totalItems = headerOffset + displayedMessages.size + if (showRunCard) 1 else 0
         val density = LocalDensity.current
         val imeBottom = WindowInsets.ime.getBottom(density)
         val isAtBottom by remember(totalItems) {
@@ -1528,33 +1678,14 @@ private fun ThreadDetailPane(
                         } else null
                     )
                 }
-                if (isRunning) {
+                if (showRunCard) {
                     item(key = "agent-working-indicator") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Start
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.agent_working),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                            }
-                        }
+                        AgentRunCard(
+                            run = runStatus,
+                            fallbackRunning = isRunning,
+                            isCancelling = isCancelling,
+                            onCancelRun = onCancelRun
+                        )
                     }
                 }
             }
