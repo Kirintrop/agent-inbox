@@ -703,12 +703,35 @@ class ReplyDispatcher:
         return record.to_dict(tail_lines)
 
     @classmethod
-    def active_runs(cls, tail_lines: int = 1) -> List[dict]:
-        """現在走っている全 run（別スレッド含む）を新しい順で返す。"""
+    def active_runs(cls, tail_lines: int = 1, since: Optional[float] = None) -> List[dict]:
+        """現在走っている全 run（別スレッド含む）を新しい順で返す。
+
+        since (epoch 秒) を渡すと、その時刻より後に開始した run だけに絞る。
+        """
         with cls._lock:
             records = list(cls._runs.values())
-        runs = [r.to_dict(tail_lines) for r in records if r.is_alive()]
-        return sorted(runs, key=lambda r: r["started_at"], reverse=True)
+        alive = [
+            r for r in records
+            if r.is_alive() and (since is None or r.started_at > since)
+        ]
+        alive.sort(key=lambda r: r.started_at, reverse=True)
+        return [r.to_dict(tail_lines) for r in alive]
+
+    @classmethod
+    def finished_runs(cls, since: Optional[float] = None, tail_lines: int = 1) -> List[dict]:
+        """直近終了した run を新しい順で返す（通知の差分取得用）。
+
+        既存の `_last_runs`（スレッドごとの直近終了 run）を読むだけで、DBやログは増やさない。
+        since (epoch 秒) を渡すと finished_at > since のものだけに絞る。
+        """
+        with cls._lock:
+            records = list(cls._last_runs.values())
+        picked = [
+            r for r in records
+            if r.finished_at is not None and (since is None or r.finished_at > since)
+        ]
+        picked.sort(key=lambda r: r.finished_at or 0.0, reverse=True)
+        return [r.to_dict(tail_lines) for r in picked]
 
     @classmethod
     def is_running(cls, thread_id: str) -> bool:

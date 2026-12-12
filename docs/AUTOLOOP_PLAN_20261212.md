@@ -53,7 +53,7 @@
   - 実装メモ: `/api/v1/runs` は実行中のみ返すため、「前回観測時に実行中→今回消えた」スレッドを終了候補として
     `GET /threads/{id}/run` で確定する方式にした（差分APIは B51 の担当なので触らない）。
     ポーリング間隔より短く start→finish した run は観測できず通知されない（B51 で解消する既知の制約）。
-- [ ] **B51 (bridge) 通知用の差分API**: `GET /api/v1/runs?since=<epoch>&finished_only=true` を追加。
+- [x] **B51 (bridge) 通知用の差分API**: `GET /api/v1/runs?since=<epoch>&finished_only=true` を追加。
   返信ログやDBを増やさず、既存 `_last_runs` をフィルタするだけ。pytest 追加。
 - [ ] **B52 (bridge) 実行中キュー**: `POST /api/v1/threads/{id}/queue`（本文）、`GET /api/v1/threads/{id}/queue`、`DELETE .../queue/{item_id}`。
   実行中に積まれ、run 終了時に自動で次を dispatch。多重 dispatch を防ぐためスレッド単位のロックを持つ。

@@ -995,10 +995,27 @@ def cancel_thread(
 @app.get("/api/v1/runs", response_model=ActiveRunsResponse)
 def list_active_runs(
     tail: int = Query(default=1, ge=0, le=50),
+    since: Optional[float] = Query(
+        default=None,
+        ge=0,
+        description="epoch秒。この時刻より後に終了(finished_only=true)/開始した run だけを返す",
+    ),
+    finished_only: bool = Query(
+        default=False,
+        description="true なら実行中ではなく『直近終了した run』を返す（通知の差分取得用）",
+    ),
     _auth=Depends(authenticate_user),
 ):
-    """いま走っている全エージェント実行の一覧（ライブ進捗つき）。"""
-    runs = [ThreadRunStatus(**r) for r in ReplyDispatcher.active_runs(tail_lines=tail)]
+    """いま走っている全エージェント実行の一覧（ライブ進捗つき）。
+
+    `finished_only=true` のときは既存の直近終了 run キャッシュを `since` で絞って返す。
+    ポーリング間隔より短い run も、次回ポーリングで拾えるようになる（B51）。
+    """
+    if finished_only:
+        rows = ReplyDispatcher.finished_runs(since=since, tail_lines=tail)
+    else:
+        rows = ReplyDispatcher.active_runs(tail_lines=tail, since=since)
+    runs = [ThreadRunStatus(**r) for r in rows]
     return ActiveRunsResponse(runs=runs, total=len(runs))
 
 
