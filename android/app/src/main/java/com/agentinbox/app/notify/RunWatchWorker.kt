@@ -6,50 +6,77 @@ import androidx.work.WorkerParameters
 import com.agentinbox.app.data.AppStore
 import com.agentinbox.app.data.BridgeApiClient
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
- * 15分ごとに GET /api/v1/runs を叩き、前回観測時には走っていて今回消えた run を
- * GET /threads/{id}/run で確定させ、完了/失敗を通知する。
- * アプリが前面のときは通知せず watermark だけ進める（後から遅れて通知しない）。
+ * 終了した run を通知するワーカー（B50 → B57）。
+ *
+ * 15分の定期実行に加え、実行中 run があるときだけ 2 分後に単発で追いかける。
+ * 終了 run は差分API `GET /runs?finished_only=true&since=<watermark>` で取るので、
+ * ポーリング間隔より短く終わった run も拾える（旧方式の「実行中→消えた」判定は使わない）。
+ * 重複は「thread_id + finished_at」で一意化し、watermark でも二重通知を防ぐ。
+ * アプリ前面・画面ON中は通知せず、watermark だけ前進させる。
  */
 class RunWatchWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result {
+    companion object {
+        // 定期と追いかけの2本が同時に走ると snapshot の read-modify-write が競合するので直列化する。
+        private val runLock = Mutex()
+    }
+
+    override suspend fun doWork(): Result = runLock.withLock { watchOnce() }
+
+    private suspend fun watchOnce(): Result {
         val store = AppStore(applicationContext)
         val settings = store.appSettingsFlow.first()
         if (!settings.notifyOnRunFinished) return Result.success()
         val auth = store.authFlow.first() ?: return Result.success()
         val snapshot = store.runWatchSnapshotFlow.first()
 
-        val active = runCatching {
-            BridgeApiClient.getActiveRuns(auth.baseUrl, auth.accessToken)
+        val finished = runCatching {
+            BridgeApiClient.getFinishedRuns(
+                baseUrl = auth.baseUrl,
+                accessToken = auth.accessToken,
+                sinceSeconds = watermarkSinceSeconds(snapshot.finishedWatermark),
+                tailLines = 0
+            )
         }.getOrElse { return Result.retry() }
-        val currentIds = active.runs.map { it.threadId }.toSet()
+        val finishedRuns = finished.runs
 
-        val finished = finishedRunCandidates(snapshot.activeThreadIds, currentIds)
-            .mapNotNull { threadId ->
-                runCatching {
-                    BridgeApiClient.getThreadRun(
-                        baseUrl = auth.baseUrl,
-                        accessToken = auth.accessToken,
-                        threadId = threadId,
-                        tailLines = 0
-                    )
-                }.getOrNull()
-            }
-            .filter { !it.running && it.finishedAt != null }
+        val active = runCatching {
+            BridgeApiClient.getActiveRuns(auth.baseUrl, auth.accessToken, tailLines = 0)
+        }.getOrNull()
 
-        val toNotify = runsToNotify(finished, snapshot.finishedWatermark)
-        if (!AppForegroundTracker.isForeground) {
+        // 初回観測は基準合わせだけして通知しない（インストール直後の一斉通知を防ぐ）。
+        val toNotify = if (snapshot.baselineSet) {
+            dedupeFinishedRuns(runsToNotify(finishedRuns, snapshot.finishedWatermark))
+        } else {
+            emptyList()
+        }
+
+        val post = shouldPostRunNotification(
+            notifyEnabled = settings.notifyOnRunFinished,
+            appForeground = AppForegroundTracker.isForeground,
+            screenInteractive = ScreenState.isInteractive(applicationContext)
+        )
+        if (post) {
             toNotify.forEach { RunNotifications.post(applicationContext, it) }
         }
+
         store.saveRunWatchSnapshot(
-            activeThreadIds = currentIds,
-            finishedWatermark = advanceWatermark(finished, snapshot.finishedWatermark)
+            activeThreadIds = active?.runs?.map { it.threadId }?.toSet()
+                ?: snapshot.activeThreadIds,
+            finishedWatermark = advanceWatermark(finishedRuns, snapshot.finishedWatermark),
+            baselineSet = true
         )
+
+        fastFollowUpDelaySeconds(active?.runs?.size ?: 0)?.let { delay ->
+            RunWatchScheduler.scheduleFastFollowUp(applicationContext, delay)
+        }
         return Result.success()
     }
 }

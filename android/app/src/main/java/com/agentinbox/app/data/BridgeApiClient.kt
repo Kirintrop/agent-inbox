@@ -436,6 +436,32 @@ object BridgeApiClient {
         json.decodeFromString(ActiveRunsResponse.serializer(), body)
     }
 
+    /**
+     * 終了済み run の差分取得（bridge B51）。since は epoch 秒。
+     * ポーリング間隔より短く終わった run もここで拾える。
+     */
+    suspend fun getFinishedRuns(
+        baseUrl: String,
+        accessToken: String,
+        sinceSeconds: Double,
+        tailLines: Int = 0
+    ): ActiveRunsResponse = withContext(Dispatchers.IO) {
+        val base = "${normalizeBaseUrl(baseUrl)}/api/v1/runs".toHttpUrlOrNull()
+            ?: throw ApiException(0, "Invalid base URL: $baseUrl")
+        val url = base.newBuilder()
+            .addQueryParameter("finished_only", "true")
+            .addQueryParameter("since", sinceSeconds.toString())
+            .addQueryParameter("tail", tailLines.toString())
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val body = executeRequest(request)
+        json.decodeFromString(ActiveRunsResponse.serializer(), body)
+    }
+
     suspend fun getThreadRun(
         baseUrl: String,
         accessToken: String,

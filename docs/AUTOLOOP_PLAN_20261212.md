@@ -65,7 +65,7 @@
   `stale` としてキュー先頭を再 dispatch する。pytest 追加。
 - [x] **B56 (bridge) 未テストルートの実テスト**: `/threads/{id}`、`/threads/{id}/state`、`/messages`、`/export`、`/rewind`、
   `/cancel`、`/devices/{id}`、`/labels/{label}`、`/uploads/{filename}`、`/app/version`、`/app/apk` を実HTTP（TestClient）で叩く回帰テストを追加。
-- [ ] **B57 (android) 通知の精度と省電力**: 通知の重複抑止（run の finished_at で一意化）、画面ON中は通知しない、
+- [x] **B57 (android) 通知の精度と省電力**: 通知の重複抑止（run の finished_at で一意化）、画面ON中は通知しない、
   ポーリング間隔の調整（実行中のみ短く）、Doze 中の挙動を実測して docs に残す。
 - [ ] **B58 実端末E2E**: adb 経由で実機（S21 か 11T Pro）に入れて、ポリシー選択→標準で返信→危険コマンドが拒否される、
   完了通知が届く、キューに積んで順次実行される、を実操作で確認し、スクショとログを docs に残す。

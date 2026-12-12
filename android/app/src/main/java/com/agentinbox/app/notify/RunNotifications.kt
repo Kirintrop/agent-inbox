@@ -88,3 +88,15 @@ object AppForegroundTracker {
     @Volatile
     var isForeground: Boolean = false
 }
+
+/**
+ * 画面が点いているか（B57）。点いている間は通知を出さない。
+ * アプリ前面だけでなく、他アプリ使用中・ロック画面復帰直後も含めて抑制する。
+ */
+object ScreenState {
+    fun isInteractive(context: Context): Boolean {
+        val power = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            ?: return false
+        return power.isInteractive
+    }
+}

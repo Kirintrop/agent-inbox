@@ -6,6 +6,9 @@ import com.agentinbox.app.data.parseIsoMillis
 /**
  * 前回観測時に走っていて、今回の観測で消えたスレッド＝終了した可能性のある run。
  * 初回観測（previous が空）では何も返さない（起動直後の一斉通知を防ぐ）。
+ *
+ * B57 以降のワーカーは差分API（finished_only）で終了 run を直接取るので、
+ * この関数は旧方式の互換・テスト用に残している。
  */
 fun finishedRunCandidates(
     previousActiveIds: Set<String>,
@@ -29,13 +32,57 @@ fun runsToNotify(
     .sortedByDescending { it.second }
     .map { it.first }
 
+/**
+ * run を一意に識別するキー。同じスレッドでも run が違えば finished_at が違うので、
+ * 「スレッド + 終了時刻(ms)」で 1 run = 1 通知 を保証する。
+ */
+fun runFinishedKey(run: ThreadRunStatus): String? {
+    val finishedAt = run.finishedAt?.let(::parseIsoMillis) ?: return null
+    return "${run.threadId}@$finishedAt"
+}
+
+/** finished_at で一意化する（新しい順のリストはそのまま、重複は先頭を残す）。 */
+fun dedupeFinishedRuns(runs: List<ThreadRunStatus>): List<ThreadRunStatus> {
+    val seen = HashSet<String>()
+    return runs.filter { run ->
+        val key = runFinishedKey(run) ?: return@filter false
+        seen.add(key)
+    }
+}
+
+/** watermark(ms) を橋の差分APIが要求する epoch 秒に変換する。 */
+fun watermarkSinceSeconds(watermarkMillis: Long): Double = watermarkMillis / 1000.0
+
+/**
+ * 通知してよいかの判定。画面ON中の抑制（B57）はここに集約する。
+ * - 設定OFFなら出さない
+ * - アプリが前面なら出さない（見ているので不要）
+ * - 画面が点いているなら出さない（ロック画面のポップアップ等で邪魔しない）
+ * 抑制した run も watermark は前進させる（後から遅れて通知しない）。
+ */
+fun shouldPostRunNotification(
+    notifyEnabled: Boolean,
+    appForeground: Boolean,
+    screenInteractive: Boolean
+): Boolean = notifyEnabled && !appForeground && !screenInteractive
+
 /** 観測した終了時刻の最大値。watermark は前進のみ。 */
 fun advanceWatermark(
     finishedRuns: List<ThreadRunStatus>,
     watermarkMillis: Long
 ): Long = finishedRuns
-    .mapNotNull { it.finishedAt?.let(::parseIsoMillis) }
+    .mapNotNull { run -> run.finishedAt?.let(::parseIsoMillis) }
     .fold(watermarkMillis) { acc, value -> maxOf(acc, value) }
+
+/**
+ * 次の観測までの遅延（秒）。実行中 run があるときだけ短く叩く（B57 省電力）。
+ * 実行中が無ければ null = 何も積まず 15 分の定期ワーカーに任せる。
+ */
+fun fastFollowUpDelaySeconds(activeRunCount: Int): Long? =
+    if (activeRunCount > 0) FAST_FOLLOW_UP_SECONDS else null
+
+/** 実行中がある間の追いかけ間隔。WorkManager の定期最短15分を待たずに終了を拾う。 */
+const val FAST_FOLLOW_UP_SECONDS: Long = 120L
 
 /** スレッドごとに安定した通知 ID（同じスレッドの通知は上書きされる）。 */
 fun notificationIdFor(threadId: String): Int = threadId.hashCode()

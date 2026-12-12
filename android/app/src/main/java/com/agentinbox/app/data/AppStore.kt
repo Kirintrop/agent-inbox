@@ -38,7 +38,9 @@ data class AppSettings(
 /** 通知ワーカーの前回観測状態（実行中スレッドと、通知済み終了時刻）。 */
 data class RunWatchSnapshot(
     val activeThreadIds: Set<String> = emptySet(),
-    val finishedWatermark: Long = 0L
+    val finishedWatermark: Long = 0L,
+    // 初回観測で基準合わせが済んだか（未設定の間は通知せず watermark だけ進める）
+    val baselineSet: Boolean = false
 )
 
 class AppStore(private val context: Context) {
@@ -63,6 +65,7 @@ class AppStore(private val context: Context) {
         private val KEY_NOTIFY_RUN_FINISHED = booleanPreferencesKey("notify_run_finished")
         private val KEY_RUN_WATCH_ACTIVE = stringPreferencesKey("run_watch_active_ids_json")
         private val KEY_RUN_WATCH_WATERMARK = longPreferencesKey("run_watch_watermark")
+        private val KEY_RUN_WATCH_BASELINE = booleanPreferencesKey("run_watch_baseline_set")
     }
 
     val authFlow: Flow<AuthConfig?> = dataStore.data.map { prefs ->
@@ -179,7 +182,8 @@ class AppStore(private val context: Context) {
         }
         RunWatchSnapshot(
             activeThreadIds = active,
-            finishedWatermark = prefs[KEY_RUN_WATCH_WATERMARK] ?: 0L
+            finishedWatermark = prefs[KEY_RUN_WATCH_WATERMARK] ?: 0L,
+            baselineSet = prefs[KEY_RUN_WATCH_BASELINE] ?: false
         )
     }
 
@@ -189,13 +193,18 @@ class AppStore(private val context: Context) {
         }
     }
 
-    suspend fun saveRunWatchSnapshot(activeThreadIds: Set<String>, finishedWatermark: Long) {
+    suspend fun saveRunWatchSnapshot(
+        activeThreadIds: Set<String>,
+        finishedWatermark: Long,
+        baselineSet: Boolean = true
+    ) {
         dataStore.edit { prefs ->
             prefs[KEY_RUN_WATCH_ACTIVE] = json.encodeToString(
                 ListSerializer(String.serializer()),
                 activeThreadIds.sorted()
             )
             prefs[KEY_RUN_WATCH_WATERMARK] = finishedWatermark
+            prefs[KEY_RUN_WATCH_BASELINE] = baselineSet
         }
     }
 
