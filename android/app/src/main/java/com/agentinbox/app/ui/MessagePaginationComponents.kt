@@ -60,6 +60,7 @@ fun ThreadSummary.toThreadDetail(messages: List<ThreadMessage>): ThreadDetail {
         customTitle = customTitle,
         note = note,
         snoozeUntil = snoozeUntil,
+        execPolicy = execPolicy,
         messages = messages
     )
 }

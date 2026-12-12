@@ -184,6 +184,7 @@ class MainActivity : ComponentActivity() {
                             onRenameThread = { threadId, title -> viewModel.renameThread(threadId, title) },
                             onUpdateThreadNote = { threadId, note -> viewModel.updateThreadNote(threadId, note) },
                             onUpdateThreadSnooze = { threadId, snoozeUntil -> viewModel.updateThreadSnooze(threadId, snoozeUntil) },
+                            onUpdateExecPolicy = { threadId, policy -> viewModel.updateExecPolicy(threadId, policy) },
                             onSelectLabel = { viewModel.selectLabel(it) },
                             onSelectWorkspace = { viewModel.selectWorkspace(it) },
                             onSelectAgent = { viewModel.selectAgent(it) },
@@ -221,8 +222,8 @@ class MainActivity : ComponentActivity() {
                             onLoadOlderMessages = { viewModel.loadOlderMessages() },
                             onLoadModels = { viewModel.loadModels(it) },
                             onOpenNewSession = { viewModel.openNewSession() },
-                            onCreateSession = { agent, prompt, ws, model, ctxLen, reasoning, clearDraft ->
-                                viewModel.createNewSession(agent, prompt, ws, model, ctxLen, reasoning, clearDraft)
+                            onCreateSession = { agent, prompt, ws, model, ctxLen, reasoning, execPolicy, clearDraft ->
+                                viewModel.createNewSession(agent, prompt, ws, model, ctxLen, reasoning, execPolicy, clearDraft)
                             },
                             onUpdateShortcuts = { viewModel.updateReplyShortcuts(it) },
                             onUploadAttachment = { viewModel.uploadAttachment(it) },

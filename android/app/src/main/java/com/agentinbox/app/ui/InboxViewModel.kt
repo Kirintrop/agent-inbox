@@ -19,6 +19,8 @@ import com.agentinbox.app.data.BridgeApiClient
 import com.agentinbox.app.data.BridgeHealthResponse
 import com.agentinbox.app.data.ModelOption
 import com.agentinbox.app.data.normalizeAgentName
+import com.agentinbox.app.data.EXEC_POLICY_YOLO
+import com.agentinbox.app.data.normalizeExecPolicy
 import com.agentinbox.app.data.QrPairPayload
 import com.agentinbox.app.data.SearchIndexStats
 import com.agentinbox.app.data.ThreadDetail
@@ -468,6 +470,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
         model: String? = null,
         contextLength: Int? = null,
         reasoningEffort: String? = null,
+        execPolicy: String = EXEC_POLICY_YOLO,
         clearDraft: Boolean = true
     ) {
         val auth = _uiState.value.auth ?: return
@@ -500,6 +503,7 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
             archived = false,
             labels = emptyList(),
             messageCount = 1,
+            execPolicy = normalizeExecPolicy(execPolicy),
             messages = listOf(
                 ThreadMessage(
                     id = "pending-msg-1",
@@ -531,7 +535,8 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                     workspace = workspace,
                     model = model,
                     contextLength = contextLength,
-                    reasoningEffort = reasoningEffort
+                    reasoningEffort = reasoningEffort,
+                    execPolicy = normalizeExecPolicy(execPolicy)
                 )
             }.onSuccess {
                 workspace?.trim()?.takeIf { it.isNotEmpty() }?.let { recordWorkspaceUsed(it) }
@@ -760,6 +765,11 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateThreadSnooze(threadId: String, snoozeUntil: String) {
         applyStatePatch(threadId, ThreadStatePatch(snoozeUntil = snoozeUntil.trim()))
+    }
+
+    /** 実行権限ポリシーを PATCH /state で即時保存する。 */
+    fun updateExecPolicy(threadId: String, policy: String) {
+        applyStatePatch(threadId, ThreadStatePatch(execPolicy = normalizeExecPolicy(policy)))
     }
 
     fun refreshLabels() {
@@ -1320,7 +1330,8 @@ class InboxViewModel(application: Application) : AndroidViewModel(application) {
                             pinned = updated.pinned,
                                 customTitle = updated.customTitle,
                                 note = updated.note,
-                                snoozeUntil = updated.snoozeUntil
+                                snoozeUntil = updated.snoozeUntil,
+                                execPolicy = updated.execPolicy
                             )
                     } else d
                 }

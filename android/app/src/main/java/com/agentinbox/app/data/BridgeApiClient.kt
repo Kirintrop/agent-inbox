@@ -318,7 +318,8 @@ object BridgeApiClient {
         workspace: String? = null,
         model: String? = null,
         contextLength: Int? = null,
-        reasoningEffort: String? = null
+        reasoningEffort: String? = null,
+        execPolicy: String = EXEC_POLICY_YOLO
     ): ThreadCreateResponse = withContext(Dispatchers.IO) {
         val url = "${normalizeBaseUrl(baseUrl)}/api/v1/threads"
         val payload = json.encodeToString(
@@ -329,7 +330,8 @@ object BridgeApiClient {
                 workspace = workspace?.trim()?.ifBlank { null },
                 model = model?.trim()?.ifBlank { null },
                 contextLength = contextLength,
-                reasoningEffort = reasoningEffort?.trim()?.ifBlank { null }
+                reasoningEffort = reasoningEffort?.trim()?.ifBlank { null },
+                execPolicy = normalizeExecPolicy(execPolicy)
             )
         )
         val request = Request.Builder()

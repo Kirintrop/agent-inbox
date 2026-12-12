@@ -189,6 +189,7 @@ fun InboxScreen(
     onRenameThread: (threadId: String, title: String) -> Unit,
     onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
     onUpdateThreadSnooze: (threadId: String, snoozeUntil: String) -> Unit = { _, _ -> },
+    onUpdateExecPolicy: (threadId: String, policy: String) -> Unit = { _, _ -> },
     onSelectLabel: (String?) -> Unit = {},
     onSelectWorkspace: (String?) -> Unit = {},
     onSelectAgent: (String?) -> Unit = {},
@@ -209,7 +210,7 @@ fun InboxScreen(
     onLoadOlderMessages: () -> Unit = {},
     onLoadModels: (String) -> Unit,
     onOpenNewSession: () -> Unit,
-    onCreateSession: (agent: String, prompt: String, workspace: String?, model: String?, contextLength: Int?, reasoningEffort: String?, clearDraft: Boolean) -> Unit,
+    onCreateSession: (agent: String, prompt: String, workspace: String?, model: String?, contextLength: Int?, reasoningEffort: String?, execPolicy: String, clearDraft: Boolean) -> Unit,
     onUpdateShortcuts: (List<ReplyShortcut>) -> Unit,
     onUploadAttachment: (Uri) -> Unit,
     onRemoveAttachment: (String) -> Unit,
@@ -436,6 +437,9 @@ fun InboxScreen(
                                 onRenameThread = onRenameThread,
                                 onUpdateThreadNote = onUpdateThreadNote,
                                 onUpdateThreadSnooze = onUpdateThreadSnooze,
+                                onExecPolicyChange = { policy ->
+                                    state.selectedDetail?.id?.let { onUpdateExecPolicy(it, policy) }
+                                },
                                 availableLabels = state.availableLabels,
                                 onUpdateThreadLabels = onUpdateThreadLabels,
                                 onExportThread = onExportThread,
@@ -524,6 +528,9 @@ fun InboxScreen(
                             onRenameThread = onRenameThread,
                             onUpdateThreadNote = onUpdateThreadNote,
                             onUpdateThreadSnooze = onUpdateThreadSnooze,
+                            onExecPolicyChange = { policy ->
+                                state.selectedDetail?.id?.let { onUpdateExecPolicy(it, policy) }
+                            },
                             availableLabels = state.availableLabels,
                             onUpdateThreadLabels = onUpdateThreadLabels,
                             onExportThread = onExportThread,
@@ -1222,6 +1229,7 @@ private fun ThreadDetailPane(
     onRenameThread: (threadId: String, title: String) -> Unit,
     onUpdateThreadNote: (threadId: String, note: String) -> Unit = { _, _ -> },
     onUpdateThreadSnooze: (threadId: String, snoozeUntil: String) -> Unit = { _, _ -> },
+    onExecPolicyChange: (String) -> Unit = {},
     availableLabels: List<LabelStat> = emptyList(),
     onUpdateThreadLabels: (threadId: String, labels: List<String>) -> Unit = { _, _ -> },
     onExportThread: (threadId: String, includeThinking: Boolean, includeTools: Boolean, onExported: (ThreadExportResponse) -> Unit) -> Unit,
@@ -1278,7 +1286,8 @@ private fun ThreadDetailPane(
         messageCount = detail.messageCount,
         pinned = detail.pinned,
         customTitle = detail.customTitle,
-        note = detail.note
+        note = detail.note,
+        execPolicy = detail.execPolicy
     )
 
     var showRenameDialog by remember(detail.id) { mutableStateOf(false) }
@@ -1728,6 +1737,9 @@ private fun ThreadDetailPane(
             onUpdateShortcuts = onUpdateShortcuts,
             onSelectPreviousSession = onSelectPreviousSession,
             onSelectNextSession = onSelectNextSession,
+            execPolicy = detail.execPolicy,
+            // 楽観プレースホルダ（作成中）にはまだ PATCH できない
+            onExecPolicyChange = if (detail.id.startsWith("pending-new-")) null else onExecPolicyChange,
             onThreadAction = { action ->
                 val isPendingNew = detail.id.startsWith("pending-new-")
                 when (action) {

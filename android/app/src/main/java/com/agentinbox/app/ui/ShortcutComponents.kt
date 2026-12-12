@@ -56,6 +56,53 @@ import com.agentinbox.app.data.ReplyShortcut
 import com.agentinbox.app.data.ShortcutActionType
 import com.agentinbox.app.data.UploadResponse
 import com.agentinbox.app.data.defaultReplyShortcuts
+import com.agentinbox.app.data.execPolicyValues
+import com.agentinbox.app.data.normalizeExecPolicy
+
+/**
+ * 実行権限ポリシーの3択（yolo / standard / readonly）。
+ * 現在値を強調表示し、タップで即時保存する。onSelect が null なら表示のみ。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ExecPolicySelector(
+    selected: String,
+    enabled: Boolean,
+    onSelect: ((String) -> Unit)?
+) {
+    val current = normalizeExecPolicy(selected)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.exec_policy_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        execPolicyValues.forEach { policy ->
+            FilterChip(
+                selected = current == policy,
+                enabled = enabled && onSelect != null,
+                onClick = { onSelect?.invoke(policy) },
+                label = {
+                    Text(
+                        text = stringResource(execPolicyLabelRes(policy)),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                },
+                modifier = Modifier.height(28.dp)
+            )
+        }
+    }
+}
+
+internal fun execPolicyLabelRes(policy: String): Int = when (normalizeExecPolicy(policy)) {
+    "standard" -> R.string.exec_policy_standard
+    "readonly" -> R.string.exec_policy_readonly
+    else -> R.string.exec_policy_yolo
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

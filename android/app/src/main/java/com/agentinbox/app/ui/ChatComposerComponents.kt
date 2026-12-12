@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.agentinbox.app.R
 import com.agentinbox.app.data.ReplyShortcut
+import com.agentinbox.app.data.EXEC_POLICY_YOLO
 import com.agentinbox.app.data.normalizeAgentName
 import com.agentinbox.app.data.ShortcutActionType
 import com.agentinbox.app.data.UploadResponse
@@ -73,7 +74,7 @@ internal fun NewSessionPane(
     replyText: String,
     onReplyTextChange: (String) -> Unit,
     onLoadModels: (String) -> Unit,
-    onCreateSession: (agent: String, prompt: String, workspace: String?, model: String?, contextLength: Int?, reasoningEffort: String?, clearDraft: Boolean) -> Unit,
+    onCreateSession: (agent: String, prompt: String, workspace: String?, model: String?, contextLength: Int?, reasoningEffort: String?, execPolicy: String, clearDraft: Boolean) -> Unit,
     onUpdateShortcuts: (List<ReplyShortcut>) -> Unit,
     onSelectPreviousSession: () -> Unit,
     onSelectNextSession: () -> Unit,
@@ -97,6 +98,8 @@ internal fun NewSessionPane(
     var selectedContextLength by remember { mutableStateOf<Int?>(null) }
     var contextMenuExpanded by remember { mutableStateOf(false) }
     var selectedReasoning by remember { mutableStateOf<String?>(null) }
+    // 新規セッションの実行権限。既定は従来動作（全権限）。
+    var selectedExecPolicy by remember { mutableStateOf(EXEC_POLICY_YOLO) }
     var workspaceText by remember { mutableStateOf(state.settings.defaultWorkspace) }
 
     val agentModels = state.availableModels[selectedAgent].orEmpty()
@@ -336,6 +339,7 @@ internal fun NewSessionPane(
                     selectedModelId,
                     if (selectedAgent == "hermes") selectedContextLength else null,
                     if (selectedAgent == "hermes") selectedReasoning else null,
+                    selectedExecPolicy,
                     clearDraft
                 )
             },
@@ -349,6 +353,8 @@ internal fun NewSessionPane(
             onSelectPreviousSession = onSelectPreviousSession,
             onSelectNextSession = onSelectNextSession,
             allowThreadActions = false,
+            execPolicy = selectedExecPolicy,
+            onExecPolicyChange = { selectedExecPolicy = it },
             onUploadAttachment = onUploadAttachment,
             onRemoveAttachment = onRemoveAttachment
         )
@@ -378,6 +384,8 @@ internal fun ChatInputBar(
     onSelectNextSession: () -> Unit,
     onThreadAction: (ShortcutActionType) -> Unit = {},
     allowThreadActions: Boolean = true,
+    execPolicy: String = EXEC_POLICY_YOLO,
+    onExecPolicyChange: ((String) -> Unit)? = null,
     onUploadAttachment: (Uri) -> Unit,
     onRemoveAttachment: (String) -> Unit
 ) {
@@ -482,6 +490,14 @@ internal fun ChatInputBar(
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            if (onExecPolicyChange != null) {
+                ExecPolicySelector(
+                    selected = execPolicy,
+                    enabled = !isSendingReply,
+                    onSelect = onExecPolicyChange
+                )
+            }
+
             // Row 1 (Top): Evenly distributed shortcut grid (no horizontal scroll; long-press to edit/add)
             ShortcutGridBar(
                 shortcuts = if (allowThreadActions) shortcuts

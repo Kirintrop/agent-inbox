@@ -27,7 +27,9 @@ data class ThreadSummary(
     val customTitle: String? = null,
     val note: String? = null,
     @SerialName("snooze_until")
-    val snoozeUntil: String? = null
+    val snoozeUntil: String? = null,
+    @SerialName("exec_policy")
+    val execPolicy: String = EXEC_POLICY_YOLO
 )
 
 @Serializable
@@ -66,6 +68,8 @@ data class ThreadDetail(
     val note: String? = null,
     @SerialName("snooze_until")
     val snoozeUntil: String? = null,
+    @SerialName("exec_policy")
+    val execPolicy: String = EXEC_POLICY_YOLO,
     val messages: List<ThreadMessage> = emptyList()
 )
 
@@ -114,7 +118,9 @@ data class ThreadStatePatch(
     val customTitle: String? = null,
     val note: String? = null,
     @SerialName("snooze_until")
-    val snoozeUntil: String? = null
+    val snoozeUntil: String? = null,
+    @SerialName("exec_policy")
+    val execPolicy: String? = null
 )
 
 @Serializable
@@ -215,7 +221,9 @@ data class ThreadCreateRequest(
     @SerialName("context_length")
     val contextLength: Int? = null,
     @SerialName("reasoning_effort")
-    val reasoningEffort: String? = null
+    val reasoningEffort: String? = null,
+    @SerialName("exec_policy")
+    val execPolicy: String = EXEC_POLICY_YOLO
 )
 
 @Serializable
