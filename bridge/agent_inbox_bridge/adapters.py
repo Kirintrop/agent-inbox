@@ -574,6 +574,57 @@ def read_log_tail(log_path: str, max_lines: int = 8) -> List[str]:
     return [ln[:400] for ln in lines[-max_lines:]]
 
 
+VALID_EXEC_POLICIES = ("yolo", "standard", "readonly")
+
+# hermes の読み取り専用ツールセット（terminal / file / skills を含めない）。
+# 実機で `-t` が有効ツールセットの明示リストになることを確認済み
+# （`-t web,search` では terminal ツールが存在しない）。
+HERMES_READONLY_TOOLSETS = "web,search,vision,session_search,todo"
+# agy / opencode は破壊的コマンドだけを除く CLI フラグを持たないため、
+# standard は読み取り専用モードへフォールバックする（プランの規定どおり）。
+_AGY_READONLY_FLAGS = ["--mode", "plan"]
+_OPENCODE_READONLY_FLAGS = ["--agent", "plan"]
+
+
+def normalize_exec_policy(policy: Optional[str]) -> str:
+    """不明値・空値は既定の yolo に正規化する（既存挙動を壊さない）。"""
+    value = (policy or "").strip().lower()
+    return value if value in VALID_EXEC_POLICIES else "yolo"
+
+
+def resolve_exec_flags(agent: str, policy: Optional[str]) -> Tuple[str, str, List[str]]:
+    """(effective_policy, note, extra_argv) を返す。
+
+    - yolo: 現行フラグそのまま
+    - standard: 危険操作を抑止。hermes は single-query 承認ゲート（既定 deny）に任せるため
+      `--yolo` を外すだけ。agy/opencode に個別 deny 手段が無いので readonly へ降格する。
+    - readonly: 書き込み系ツール/編集を無効化
+    """
+    requested = normalize_exec_policy(policy)
+    if agent == "hermes":
+        if requested == "readonly":
+            return "readonly", "", ["-t", HERMES_READONLY_TOOLSETS]
+        if requested == "standard":
+            # --yolo を付けない = 危険コマンドは承認ゲートで BLOCKED（既定 single_query_mode: deny）
+            return "standard", "", []
+        return "yolo", "", ["--yolo"]
+    if agent == "agy":
+        if requested == "yolo":
+            return "yolo", "", ["--dangerously-skip-permissions"]
+        note = ""
+        if requested == "standard":
+            note = "agy has no destructive-command deny flag; standard downgraded to readonly (--mode plan)"
+        return "readonly", note, list(_AGY_READONLY_FLAGS)
+    if agent == "opencode":
+        if requested == "yolo":
+            return "yolo", "", ["--auto"]
+        note = ""
+        if requested == "standard":
+            note = "opencode has no destructive-command deny flag; standard downgraded to readonly (--agent plan)"
+        return "readonly", note, list(_OPENCODE_READONLY_FLAGS)
+    return "yolo", "", []
+
+
 class RunRecord:
     """1回のディスパッチ（エージェント実行）の実行情報。"""
 
@@ -634,6 +685,13 @@ class ReplyDispatcher:
     # 実行中 / 直近終了した run（進捗表示用）
     _runs: Dict[str, RunRecord] = {}
     _last_runs: Dict[str, RunRecord] = {}
+    # 直近 dispatch で実際に適用したポリシー（API レスポンス用）
+    _policy_info: Dict[str, dict] = {}
+
+    @classmethod
+    def last_policy_info(cls, thread_id: str) -> dict:
+        with cls._lock:
+            return dict(cls._policy_info.get(thread_id) or {})
 
     @classmethod
     def run_status(cls, thread_id: str, tail_lines: int = 8) -> Optional[dict]:
@@ -754,7 +812,6 @@ class ReplyDispatcher:
                 "--query-file",
                 temp_query_file,
                 "--oneshot",
-                "--yolo",
             ]
         elif thread.agent == "opencode":
             bin_path = cls._resolve_bin("OPENCODE_BIN", "opencode", "~/.local/bin/opencode")
@@ -766,7 +823,7 @@ class ReplyDispatcher:
             # argv 渡しだと CLI 側で引用符が付いたまま保存されるため stdin 経由で渡す
             extra_fp = open(temp_query_file, "rb")
             stdin_source = extra_fp
-            cmd = [bin_path, "run", "--session", thread.external_id, "--auto"]
+            cmd = [bin_path, "run", "--session", thread.external_id]
         elif thread.agent == "agy":
             bin_path = cls._resolve_bin("AGY_BIN", "agy", "~/.local/bin/agy")
             if not bin_path:
@@ -775,14 +832,26 @@ class ReplyDispatcher:
                 bin_path,
                 "--conversation",
                 thread.external_id,
-                "--dangerously-skip-permissions",
-                f"--print={text}",
             ]
         else:
             raise NotImplementedError(f"Reply is not supported for agent: {thread.agent}")
 
+        # スレッドの exec_policy を実 argv へ解決する（未指定は yolo = 現行動作）
+        effective_policy, policy_note, policy_flags = resolve_exec_flags(
+            thread.agent, getattr(thread, "exec_policy", None)
+        )
+        if thread.agent == "agy":
+            cmd.extend(policy_flags)
+            cmd.append(f"--print={text}")
+        else:
+            cmd.extend(policy_flags)
+
         log_fp = open(log_path, "a", encoding="utf-8")
-        log_fp.write(f"\n--- [{datetime.now(timezone.utc).isoformat()}] dispatch {thread.id} ---\n")
+        log_fp.write(
+            f"\n--- [{datetime.now(timezone.utc).isoformat()}] dispatch {thread.id} "
+            f"policy={effective_policy}"
+            f"{' note=' + policy_note if policy_note else ''} ---\n"
+        )
         log_fp.flush()
 
         try:
@@ -804,6 +873,11 @@ class ReplyDispatcher:
 
         with cls._lock:
             cls._active_procs[thread.id] = proc
+            cls._policy_info[thread.id] = {
+                "requested_exec_policy": normalize_exec_policy(getattr(thread, "exec_policy", None)),
+                "exec_policy": effective_policy,
+                "policy_note": policy_note or None,
+            }
             cls._runs[thread.id] = RunRecord(
                 thread_id=thread.id,
                 agent=thread.agent,

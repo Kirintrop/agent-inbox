@@ -113,6 +113,9 @@ class ThreadReplyResponse(BaseModel):
     status: Literal["accepted"] = "accepted"
     pid: int
     queued_at: str
+    exec_policy: str = "yolo"
+    requested_exec_policy: str = "yolo"
+    policy_note: Optional[str] = None
 
 class ThreadCreateRequest(BaseModel):
     agent: Literal["agy", "hermes", "opencode"] = "agy"

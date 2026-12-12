@@ -951,6 +951,8 @@ def reply_to_thread(
     summary = _find_thread(thread_id)
     if not summary:
         raise HTTPException(status_code=404, detail="Thread not found")
+    # スレッド状態（exec_policy 等）を反映してから dispatch する
+    summary = apply_state_override(summary, get_state_store().get_thread_state(thread_id))
     message = (req.message or "").strip()
     if not message:
         raise HTTPException(status_code=400, detail="Reply message must not be empty")
@@ -962,11 +964,15 @@ def reply_to_thread(
         raise HTTPException(status_code=400, detail=str(e))
     except FileNotFoundError as e:
         raise HTTPException(status_code=503, detail=str(e))
+    policy_info = ReplyDispatcher.last_policy_info(thread_id)
     return ThreadReplyResponse(
         thread_id=thread_id,
         status="accepted",
         pid=pid,
         queued_at=datetime.now(timezone.utc).isoformat(),
+        exec_policy=policy_info.get("exec_policy", summary.exec_policy),
+        requested_exec_policy=policy_info.get("requested_exec_policy", summary.exec_policy),
+        policy_note=policy_info.get("policy_note"),
     )
 
 
